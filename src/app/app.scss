@@ -322,11 +322,12 @@ header h1 {
 
 app-source-section.grow:not(.folded) {
   flex: 1 1 260px;
-  min-height: 240px;
+  min-height: min-content;
 }
 
 app-source-section.test:not(.folded) {
   flex: 0 1 auto;
+  min-height: 160px;
   max-height: 45%;
 }
 
@@ -355,10 +356,11 @@ app-source-section.test:not(.folded) {
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  min-height: 180px;
+  min-height: 140px;
 }
 
 .transform-actions {
+  flex: none;
   margin-top: 8px;
 }
 

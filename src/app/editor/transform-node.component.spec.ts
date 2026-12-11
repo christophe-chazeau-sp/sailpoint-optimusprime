@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ClassicPreset } from 'rete';
 import { FlowNode, LITERAL_EDIT_EVENT, LiteralEditDetail, NODE_DELETE_EVENT } from './flow-node';
 import { TransformNodeComponent } from './transform-node.component';
 
@@ -63,6 +64,37 @@ describe('TransformNodeComponent', () => {
     element.addEventListener(NODE_DELETE_EVENT, (event) => deleted.push((event as CustomEvent<string>).detail));
     (element.querySelector('[data-testid="node-delete"]') as HTMLButtonElement).click();
     expect(deleted).toEqual(['b1']);
+  });
+
+  it('names open inputs beside their dot, except the plain input', () => {
+    const block = new FlowNode(
+      {
+        id: 'c1',
+        kind: 'operation',
+        type: 'conditional',
+        label: 'Conditional',
+        summary: 'Conditional',
+        attributes: [],
+        unknownType: false,
+        slots: [
+          { key: 'test', label: 'test' },
+          { key: 'input', label: 'input' },
+        ],
+      },
+      { category: 'Logic', tone: 'operation', title: 'Conditional' } as FlowNode['view'],
+    );
+    const socket = new ClassicPreset.Socket('value');
+    for (const [index, key] of ['termDate', 'test', 'input'].entries()) {
+      const input = new ClassicPreset.Input(socket, key);
+      input.index = index;
+      block.addInput(key, input);
+    }
+    const fixture = TestBed.createComponent(TransformNodeComponent);
+    fixture.componentInstance.data = block;
+    fixture.componentInstance.emit = () => undefined;
+    fixture.componentInstance.ngOnChanges();
+    const labels = [...(fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="open-input-label"]')];
+    expect(labels.map((label) => label.textContent)).toEqual(['test']);
   });
 
   it('cancels the edit with Escape', () => {

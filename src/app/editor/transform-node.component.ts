@@ -12,8 +12,12 @@ interface Anchor {
   reference: boolean;
   /** Nothing is plugged in yet. */
   open: boolean;
+  /** Name written beside an open dot, which no arrow labels yet. */
+  label: string | null;
   socket: ClassicPreset.Socket;
 }
+
+const UNLABELLED_INPUTS = new Set(['input']);
 
 @Component({
   selector: 'app-transform-node',
@@ -169,14 +173,18 @@ export class TransformNodeComponent implements OnChanges, OnDestroy {
     const entries = Object.entries(this.data.inputs)
       .filter((entry): entry is [string, ClassicPreset.Input<ClassicPreset.Socket>] => !!entry[1])
       .sort((left, right) => (left[1].index ?? 0) - (right[1].index ?? 0));
-    const open = new Set((this.data.model.slots ?? []).map((slot) => slot.key));
-    return entries.map(([key, input], index) => ({
-      key,
-      reference: key.startsWith('$'),
-      open: open.has(key),
-      top: `${inputAnchorRatio(index, entries.length) * 100}%`,
-      socket: input.socket,
-    }));
+    const open = new Map((this.data.model.slots ?? []).map((slot) => [slot.key, slot.label]));
+    return entries.map(([key, input], index) => {
+      const label = open.get(key);
+      return {
+        key,
+        reference: key.startsWith('$'),
+        open: label !== undefined,
+        label: label !== undefined && !UNLABELLED_INPUTS.has(label) ? label : null,
+        top: `${inputAnchorRatio(index, entries.length) * 100}%`,
+        socket: input.socket,
+      };
+    });
   }
 
   outputSocket(): ClassicPreset.Socket | undefined {

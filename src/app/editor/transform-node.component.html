@@ -101,6 +101,9 @@
       [data]="socketData('input', anchor.key, anchor.socket)"
       [emit]="emit"
     ></div>
+    @if (anchor.label; as label) {
+      <span class="anchor-label" data-testid="open-input-label" [style.top]="anchor.top">{{ label }}</span>
+    }
   }
   @if (referenceSocket(); as socket) {
     <div

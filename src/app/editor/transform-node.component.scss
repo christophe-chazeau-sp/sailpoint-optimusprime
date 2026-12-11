@@ -70,6 +70,7 @@
 }
 
 :host(.capsule) .title {
+  max-width: 100%;
   font-family: Consolas, 'Courier New', monospace;
   font-size: 13px;
   font-weight: 600;
@@ -407,6 +408,23 @@
 
 :host(.selected) .right {
   left: calc(100% + 6px);
+}
+
+/* Sits on the canvas left of the dot, where an arrow's label would be. */
+.anchor-label {
+  position: absolute;
+  right: calc(100% + 12px);
+  color: #98a2b3;
+  font-size: 11px;
+  font-style: italic;
+  line-height: 14px;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+:host(.selected) .anchor-label {
+  right: calc(100% + 18px);
 }
 
 .anchor.reference {
