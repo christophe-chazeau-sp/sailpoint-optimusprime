@@ -3,7 +3,7 @@
 See SailPoint Identity Security Cloud (ISC) transforms as left-to-right data-flow diagrams, build and edit them from blocks, calculate every step with test values, and preview them on real identities of your tenant.
 
 - **Open** a transform from the tenant (search by name), from a `.json` file, or start from an empty one.
-- **Read** it as a diagram, with the path actually taken highlighted and a plain-English sentence describing the whole transform.
+- **Read** it as a left-to-right data flow: nested blocks sit on the left and flow into the blocks that contain them, ending in the transform's output on the right. The path actually taken is highlighted, and a plain-English sentence describes the whole transform.
 - **Edit** it on the canvas: drag blocks from a palette, drop them on inputs or arrows, edit values in place, undo and redo. The JSON follows every edit.
 - **Test** it locally: every step is calculated with the values you type, including references to other tenant transforms.
 - **Preview** it on an identity of the tenant: fill the test values from a real identity, then let ISC calculate the result and compare it with the local one.

@@ -36,6 +36,20 @@ The token and the secret stay in memory only. The tenant address and the sign-in
 
 ## Read the diagram
 
+### How the diagram is laid out
+
+In JSON, a transform is written from the outside in: the outer step comes first, and the steps it needs are nested inside its attributes. The diagram turns this around and reads like a flow of data, from left to right:
+
+- **Nested blocks sit on the left.** A block that is the value of another block's attribute (its `input`, a `values` entry, a condition, a variable) is drawn to the left of that block.
+- **Arrows flow into the containing block.** Each arrow carries a block's result into the attribute that holds it, and is labelled with that attribute's name.
+- **The outermost step is on the right**, connected to the **out** pill, which shows the transform's final result. The **in** pill, on the far left, is the implicit input.
+
+So the deepest steps, those that read source data, are on the left, and each step to the right uses their results. For example, `{"type": "lower", "attributes": {"input": {"type": "trim", ...}}}` is drawn as **trim → lower → out**.
+
+Editing follows the same rule. To give a block an input, put the new block on its left and connect it to that input: drop it on the input line, or drag from its output dot. A block plugged into a variable feeds that variable the same way.
+
+### Reading tips
+
 - Each step is a box. Literal values are pills sized to their text. The **in** pill is the transform input, and the **out** pill shows the final result: green when it succeeds, red when it fails.
 - A dashed **Implicit input** box marks where a step reads the value of the source attribute the transform is mapped to.
 - Steps that were calculated are joined by blue arrows. Branches that were not used stay gray.
