@@ -8,6 +8,8 @@ export interface GuideStep {
   target: string;
   title: string;
   text: string;
+  /** Text inside Identity Security Cloud, where the app is already connected and has no examples. */
+  pluginText?: string;
   pane?: GuidePane;
   /** A source-pane section the tour unfolds for this step. */
   section?: SourceSection;
@@ -25,20 +27,25 @@ export const GUIDE_STEPS: GuideStep[] = [
     pane: 'source',
     title: 'Tenant connection',
     text: 'Always shows whether you are connected. Click Connect to sign in with a JWT token or a client ID and secret. Once connected it turns green and counts down until the JWT expires.',
+    pluginText:
+      'The app is connected to this tenant as you, so it can do only what your own access allows. Everything it reads and saves goes to this tenant.',
   },
   {
     target: '[data-guide="open"]',
     pane: 'source',
     section: 'open',
     title: '1 · Open a transform',
-    text: 'Three ways in: search the connected tenant’s transforms, load a built-in example or start an empty one, or choose or drop a .json file.',
+    text: 'Start an empty transform or search the connected tenant’s transforms, load a built-in example, or choose or drop a .json file.',
+    pluginText: 'Start an empty transform, search this tenant’s transforms and open one, or choose or drop a .json file.',
   },
   {
     target: '[data-guide="json"]',
     pane: 'source',
     section: 'json',
     title: '2 · JSON document',
-    text: 'The transform itself. Edit it here and the diagram follows; edit the diagram and the JSON follows. Clicking in the JSON selects the matching step.',
+    text: 'The transform itself. Edit it here and the diagram follows; edit the diagram and the JSON follows. Clicking in the JSON selects the matching step. When connected, save it in the tenant from here.',
+    pluginText:
+      'The transform itself. Edit it here and the diagram follows; edit the diagram and the JSON follows. Below it, name, duplicate, save, rename or delete the transform in this tenant.',
   },
   {
     target: '[data-guide="test"]',
@@ -46,6 +53,8 @@ export const GUIDE_STEPS: GuideStep[] = [
     section: 'test',
     title: '3 · Test',
     text: 'Values: every value the transform reads, the implicit input and account and identity attributes; leave a field blank for null. Identity: when connected, pick a real identity to fill the values, and “Run on tenant” to compare with ISC’s own result.',
+    pluginText:
+      'Values: every value the transform reads, the implicit input and account and identity attributes; leave a field blank for null. Identity: pick a real identity of this tenant to fill the values, and “Run on tenant” to compare with ISC’s own result.',
   },
   {
     target: '[data-guide="palette"]',
@@ -56,7 +65,7 @@ export const GUIDE_STEPS: GuideStep[] = [
   {
     target: '[data-guide="canvas"]',
     title: 'Diagram',
-    text: 'Data flows from left to right into “out”. Blue arrows show what was calculated. Click a box to inspect it, double-click to edit it, drag between dots to connect blocks, drop a block on an arrow to insert it, and press Delete to remove a selected block or arrow.',
+    text: 'Data flows from left to right into “out”. Blue arrows show what was calculated. Click a box to inspect it, double-click to edit it, drag between dots to connect blocks, drop a block on an empty input to plug it in or on an arrow to insert it, and press Delete to remove a selected block or arrow.',
   },
   {
     target: '.canvas-tools',

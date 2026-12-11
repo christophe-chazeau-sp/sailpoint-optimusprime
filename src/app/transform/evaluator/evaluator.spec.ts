@@ -188,6 +188,39 @@ describe('evaluateTransform', () => {
       expect(run(document).result).toEqual({ ok: true, value: expected });
     }
   });
+
+  it('runs a referenced tenant transform on the step input, or else on the implicit input', () => {
+    const transforms = new Map<string, unknown>([
+      ['Shout', { name: 'Shout', type: 'upper', attributes: {} }],
+      ['Department', { name: 'Department', type: 'identityAttribute', attributes: { name: 'department' } }],
+    ]);
+    const withInput = { type: 'reference', attributes: { id: 'Shout', input: { type: 'static', attributes: { value: 'hi' } } } };
+    expect(run(withInput, { transforms, implicitInput: 'ignored' }).result).toEqual({ ok: true, value: 'HI' });
+    expect(run({ type: 'reference', attributes: { id: 'Shout' } }, { transforms, implicitInput: 'sales' }).result).toEqual(
+      { ok: true, value: 'SALES' },
+    );
+    const lookup = { type: 'reference', attributes: { id: 'Department' } };
+    expect(run(lookup, { transforms, identityAttributes: { department: 'R&D' } }).result).toEqual({ ok: true, value: 'R&D' });
+  });
+
+  it('explains a reference it cannot run', () => {
+    const step = (id: string) => ({ type: 'reference', attributes: { id } });
+    const error = (document: unknown, transforms?: ReadonlyMap<string, unknown>) => {
+      const result = run(document, { transforms }).result;
+      return result.ok ? null : result.error;
+    };
+    expect(error(step('Shout'))).toContain('Connect to the tenant');
+    expect(error(step('Shout'), new Map())).toBe('The tenant has no transform named "Shout".');
+
+    const loop = new Map<string, unknown>([
+      ['A', step('B')],
+      ['B', step('A')],
+    ]);
+    expect(error(step('A'), loop)).toContain('ends up referencing itself');
+
+    const failing = new Map<string, unknown>([['Calc', { type: 'rule', attributes: { name: 'Calc' } }]]);
+    expect(error(step('Calc'), failing)).toMatch(/^The transform "Calc" failed: Rules run only on the tenant/);
+  });
 });
 
 describe('requiredInputs', () => {
@@ -198,6 +231,19 @@ describe('requiredInputs', () => {
       accountKey('HR Source', 'LastName'),
     ]);
     expect(requiredInputs(example('nested'))).toEqual([]);
+  });
+
+  it('follows references into the tenant transforms', () => {
+    const transforms = new Map<string, unknown>([
+      ['Shout', { type: 'upper', attributes: {} }],
+      ['Self', { type: 'reference', attributes: { id: 'Self' } }],
+    ]);
+    expect(requiredInputs({ type: 'reference', attributes: { id: 'Shout' } }, transforms).map((item) => item.kind)).toEqual([
+      'implicit',
+    ]);
+    const fed = { type: 'reference', attributes: { id: 'Shout', input: { type: 'identityAttribute', attributes: { name: 'email' } } } };
+    expect(requiredInputs(fed, transforms).map((item) => item.key)).toEqual(['email']);
+    expect(requiredInputs({ type: 'reference', attributes: { id: 'Self' } }, transforms)).toEqual([]);
   });
 });
 

@@ -6,6 +6,7 @@ import {
   ArrowRef,
   BlockDrop,
   ConnectRequest,
+  InputRef,
   DisconnectRequest,
   InterceptRequest,
   LiteralChange,
@@ -44,6 +45,7 @@ import { ExampleListComponent } from './source/example-list.component';
 import { SourceSectionComponent } from './source/source-section.component';
 import { Tab, TabBarComponent } from './source/tab-bar.component';
 import { TestValueChange, TestValuesComponent } from './source/test-values.component';
+import { TransformActionsComponent } from './source/transform-actions.component';
 import { TransformGraph, TransformNodeModel } from './transform/model/transform-graph';
 import { graphNode, parseWorkspace } from './transform/parser/transform-parser';
 import { presentNode } from './transform/presentation';
@@ -62,8 +64,11 @@ import {
   isTransform,
   ROOT_TREE,
   setRoot,
+  setTransformMeta,
   setValue,
   SlotTarget,
+  TransformMeta,
+  transformName,
   TransformObject,
   treeValue,
   uidOf,
@@ -84,6 +89,7 @@ export const LEFT_PANE_WIDTH_KEY = 'sailpoint.optimusprime.leftWidth';
 export const LEFT_PANE_OPEN_KEY = 'sailpoint.optimusprime.leftOpen';
 export const PALETTE_OPEN_KEY = 'sailpoint.optimusprime.paletteOpen';
 export const SOURCE_FOLDED_KEY = 'sailpoint.optimusprime.sourceFolded';
+export const PLUGIN_TOUR_SEEN_KEY = 'sailpoint.optimusprime.pluginTourSeen';
 /** The numbered sections of the source pane. */
 export type SourceSection = 'open' | 'json' | 'test';
 const SOURCE_SECTIONS: SourceSection[] = ['open', 'json', 'test'];
@@ -104,6 +110,18 @@ function storageSet(key: string, value: string): void {
   } catch {
     // Unavailable in some test and private-browsing environments.
   }
+}
+
+/**
+ * Records that `key` happened and says whether it is the first time. Without storage it answers
+ * false, so that what it guards does not come back on every visit.
+ */
+function firstTime(key: string): boolean {
+  if (storageGet(key) !== null) {
+    return false;
+  }
+  storageSet(key, new Date().toISOString());
+  return storageGet(key) !== null;
 }
 
 function clampLeftWidth(width: number): number {
@@ -171,6 +189,8 @@ interface FormRequest {
   arrow?: ArrowRef;
   /** Input of the new block that the arrow's source will fill. */
   arrowSlot?: string | null;
+  /** Open input the new block was dropped on, which it fills. */
+  input?: InputRef;
 }
 
 /** The input of a block that takes an arrow's source: a list, or the first empty input. */
@@ -189,6 +209,7 @@ function interceptInput(block: Address, value: TransformObject): SlotTarget | nu
     JsonEditorComponent,
     TenantConnectionComponent,
     TenantTransformsComponent,
+    TransformActionsComponent,
     SourceSectionComponent,
     TabBarComponent,
     ExampleListComponent,
@@ -212,6 +233,12 @@ export class App {
   protected readonly tooltip = inject(TooltipService);
   private readonly session = inject(TenantSession);
   protected readonly connected = computed(() => this.session.connection() !== null);
+  /** Inside Identity Security Cloud there are no examples: the tenant's own transforms take their place. */
+  protected readonly hosted = this.session.hosted;
+  /** The tenant's transforms by name, which is how a reference step names the one it reuses. */
+  private readonly tenantTransforms = computed(
+    () => new Map(this.session.transforms().map((item) => [item.name, item.document])),
+  );
   protected readonly blankExampleId = BLANK_EXAMPLE_ID;
   protected readonly exampleId = signal(DEFAULT_EXAMPLE_ID);
   protected readonly errorMessage = signal<string | null>(null);
@@ -271,12 +298,13 @@ export class App {
     const document = this.document();
     return isTransform(document) ? document : null;
   });
+  protected readonly transformName = computed(() => transformName(this.workspace()));
   protected readonly needsImplicit = computed(() => this.requirements().some((input) => input.kind === 'implicit'));
   protected readonly requirements = computed(() => {
     const workspace = this.workspace();
     const found = new Map<string, RequiredInput>();
     for (const tree of [workspace.document, ...workspace.floating.map((block) => block.value)]) {
-      for (const input of tree ? requiredInputs(tree) : []) {
+      for (const input of tree ? requiredInputs(tree, this.tenantTransforms()) : []) {
         found.set(inputId(input), input);
       }
     }
@@ -301,6 +329,7 @@ export class App {
       implicitInput: values[inputId({ kind: 'implicit', key: IMPLICIT_KEY })] || null,
       accountAttributes: pick('account'),
       identityAttributes: pick('identity'),
+      transforms: this.connected() ? this.tenantTransforms() : undefined,
     };
   });
   /** One evaluation per tree: the connected transform, and each floating block on its own. */
@@ -402,7 +431,7 @@ export class App {
   protected readonly testTab = signal<TestTab>('values');
   protected readonly openTabs = computed<Tab[]>(() => [
     { id: 'tenant', label: 'Tenant', dot: this.connected() ? 'connected' : undefined },
-    { id: 'examples', label: 'Examples' },
+    ...(this.hosted() ? [] : [{ id: 'examples', label: 'Examples' }]),
     { id: 'file', label: 'File' },
   ]);
   protected readonly testTabs = computed<Tab[]>(() => {
@@ -459,9 +488,24 @@ export class App {
 
   /** The help popup, then the guided tour it can start. */
   protected readonly guide = signal<'closed' | 'intro' | 'tour'>('closed');
-  protected readonly guideSteps = GUIDE_STEPS;
+  protected readonly guideSteps = computed(() =>
+    this.hosted() ? GUIDE_STEPS.map((step) => ({ ...step, text: step.pluginText ?? step.text })) : GUIDE_STEPS,
+  );
 
   constructor() {
+    effect(() => {
+      if (this.hosted()) {
+        untracked(() => {
+          this.openTab.set('tenant');
+          if (this.exampleId() === DEFAULT_EXAMPLE_ID) {
+            this.loadExample(BLANK_EXAMPLE_ID);
+          }
+          if (this.guide() === 'closed' && firstTime(PLUGIN_TOUR_SEEN_KEY)) {
+            this.guide.set('tour');
+          }
+        });
+      }
+    });
     effect(() => {
       if (this.connected()) {
         untracked(() => {
@@ -599,6 +643,10 @@ export class App {
     this.openDocument(text);
   }
 
+  protected onMetaChange(meta: TransformMeta): void {
+    this.apply({ ok: true, workspace: setTransformMeta(this.workspace(), meta) });
+  }
+
   protected loadExample(id: string): void {
     this.exampleId.set(id);
     this.openDocument(id === BLANK_EXAMPLE_ID ? '' : exampleText(id));
@@ -666,15 +714,28 @@ export class App {
   }
 
   protected onBlockDropped(drop: BlockDrop): void {
-    this.openAddForm(drop.type, drop.position, drop.arrow);
+    this.openAddForm(drop.type, drop.position, drop.arrow, drop.input);
   }
 
-  private openAddForm(type: string, position: Point | null, arrow?: ArrowRef): void {
+  private openAddForm(type: string, position: Point | null, arrow?: ArrowRef, input?: InputRef): void {
     if (!blockInfo(type)) {
       return;
     }
     const arrowSlot = arrow ? interceptInput({ tree: '', path: [] }, { type, attributes: {} })?.key ?? null : null;
-    this.form.set({ type, value: null, isRoot: false, position, arrow, arrowSlot });
+    this.form.set({ type, value: null, isRoot: false, position, arrow, arrowSlot, input });
+  }
+
+  /** Plugs a block into an open input of another block, or of the transform output. */
+  private plug(workspace: Workspace, from: Address, input: InputRef): EditResult {
+    if (input.targetId === TRANSFORM_OUTPUT_ID) {
+      return setRoot(workspace, from);
+    }
+    const target = graphNode(this.graph(), input.targetId);
+    const to = target?.kind === 'operation' ? this.addressOf(target) : null;
+    if (!to) {
+      return { ok: false, message: 'That input no longer exists.' };
+    }
+    return connect(workspace, from, slotTarget(to, input.inputKey));
   }
 
   /** Text typed into a literal pill. A value that was not text keeps its JSON type when it can. */
@@ -773,6 +834,14 @@ export class App {
     this.canvas()?.placeNextBlock(request.position ?? null);
     const next = addFloating(this.workspace(), value);
     const added = next.floating[next.floating.length - 1];
+    if (request.input) {
+      const plugged = this.plug(next, { tree: added.id, path: [] }, request.input);
+      if (plugged.ok) {
+        this.commit(plugged.workspace, uidOf(added.value));
+        return;
+      }
+      this.refuse(plugged.message);
+    }
     if (request.arrow) {
       const inserted = this.intercept(next, { tree: added.id, path: [] }, request.arrow);
       if (inserted.ok) {
@@ -840,11 +909,16 @@ export class App {
 
   protected deleteSelected(): void {
     const node = this.selected();
-    const address = node ? this.addressOf(node) : null;
-    if (!address) {
-      return;
+    if (node) {
+      this.onNodeDelete(node);
     }
-    this.apply(deleteAt(this.workspace(), address));
+  }
+
+  protected onNodeDelete(node: TransformNodeModel): void {
+    const address = this.addressOf(node);
+    if (address) {
+      this.apply(deleteAt(this.workspace(), address));
+    }
   }
 
   protected undo(): void {

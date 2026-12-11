@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "manifest": {
+    "alias": "optimus-prime",
+    "name": { "en": "Transform visualizer and editor",
+              "fr": "Visualisateur et éditeur de transforms" },
+    "description": {
+      "en": "See transforms as data-flow diagrams, edit them from blocks, and preview them on identities of this tenant.",
+      "fr":"Visualiser les transforms comme des diagrammes de flux, éditez les à partir de blocs et prévisualiser les sur les identités de ce tenant"
+    },
+    "apiScopes": [
+      "idn:transform:read",
+      "idn:transform:manage",
+      "sp:search:read",
+      "idn:accounts:read",
+      "idn:identity-profile:read",
+      "idn:identity-profile:manage"
+    ],
+    "contentSecurityPolicies": {
+      "style-src": ["'unsafe-inline'"]
+    },
+    "permissionPolicy": {},
+    "iframeAllow": {},
+    "iframeSandbox": ["allow-downloads"],
+    "slots": [{ "slotId": "full-page" }],
+    "state": "ENABLED"
+  },
+  "build": {
+    "outDir": "./dist/sailpoint-optimusprime/browser",
+    "port": 4200
+  }
+}

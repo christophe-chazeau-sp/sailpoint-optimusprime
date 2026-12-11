@@ -147,7 +147,7 @@ const OPERATIONS: OperationInfo[] = [
   {
     type: 'reference',
     label: 'Reference',
-    description: 'Reuse a transform that has already been written. The reference is not expanded.',
+    description: 'Reuse a transform that has already been written. It is calculated from the connected tenant’s copy.',
     consumesInput: false,
   },
   {

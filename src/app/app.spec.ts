@@ -6,9 +6,11 @@ import {
   LEFT_PANE_OPEN_KEY,
   LEFT_PANE_WIDTH_KEY,
   PALETTE_OPEN_KEY,
+  PLUGIN_TOUR_SEEN_KEY,
   SOURCE_FOLDED_KEY,
 } from './app';
 import { PALETTE_COLLAPSED_KEY } from './editor/block-palette.component';
+import { TenantSession } from './tenant/tenant-session';
 import { TransformCanvasComponent, TRANSFORM_OUTPUT_ID } from './editor/transform-canvas.component';
 import { EXPLAIN_OPEN_KEY } from './inspector/explanation-card.component';
 
@@ -27,6 +29,7 @@ describe('App', () => {
       localStorage.removeItem(PALETTE_COLLAPSED_KEY);
       localStorage.removeItem(SOURCE_FOLDED_KEY);
       localStorage.removeItem(EXPLAIN_OPEN_KEY);
+      localStorage.removeItem(PLUGIN_TOUR_SEEN_KEY);
     } catch {
       // Storage can be unavailable in some test environments.
     }
@@ -252,13 +255,46 @@ describe('App', () => {
     expect(card()).toBeNull();
   });
 
+  it('should drop the examples and start empty inside Identity Security Cloud', async () => {
+    TestBed.inject(TenantSession).hosted.set(true);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const tabs = [...element.querySelectorAll('[data-section="open"] [role="tab"]')].map((tab) => tab.textContent?.trim());
+    expect(tabs.some((label) => label?.includes('Examples'))).toBe(false);
+    expect(element.querySelector('[data-testid="examples"]')).toBeNull();
+    expect(element.querySelector('[data-testid="new-transform"]')?.closest('[hidden]')).toBeNull();
+    expect(element.querySelector('[data-testid="result"]')?.textContent).toContain('No block is connected');
+  });
+
+  it('should start the tour the first time it runs inside Identity Security Cloud only', async () => {
+    const start = async () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const card = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="tour-card"]');
+      fixture.destroy();
+      return card;
+    };
+    expect(await start()).toBeNull();
+
+    TestBed.inject(TenantSession).hosted.set(true);
+    const first = await start();
+    expect(first?.textContent).toContain('Source pane');
+    expect(localStorage.getItem(PLUGIN_TOUR_SEEN_KEY)).not.toBeNull();
+    expect(await start()).toBeNull();
+  });
+
   it('should start an empty transform and open the form for a palette block', async () => {
     localStorage.setItem(PALETTE_OPEN_KEY, '1');
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
-    (element.querySelector(`[data-example="${BLANK_EXAMPLE_ID}"]`) as HTMLButtonElement).click();
+    (element.querySelector('[data-testid="new-transform"]') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(element.querySelector('[data-testid="result"]')?.textContent).toContain('No block is connected');
     (element.querySelector('[data-testid="palette-expand-all"]') as HTMLButtonElement).click();
@@ -287,6 +323,37 @@ describe('App', () => {
     splitter.dispatchEvent(new PointerEvent('dblclick', { bubbles: true }));
     fixture.detectChanges();
     expect(shell.style.gridTemplateColumns).toContain('380px');
+  });
+
+  it('should plug a block dropped on an open input into it', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const app = fixture.componentInstance;
+    const canvas = fixture.debugElement.query(By.directive(TransformCanvasComponent))
+      .componentInstance as TransformCanvasComponent;
+    app['loadExample'](BLANK_EXAMPLE_ID);
+
+    canvas.blockDropped.emit({
+      type: 'concat',
+      position: { x: 0, y: 0 },
+      input: { targetId: TRANSFORM_OUTPUT_ID, inputKey: 'value' },
+    });
+    app['onFormSave']({ type: 'concat', attributes: { values: ['Dept: '] } });
+    const concatId = app['graph']().rootId!;
+    canvas.blockDropped.emit({
+      type: 'trim',
+      position: { x: 0, y: 0 },
+      input: { targetId: concatId, inputKey: 'values[+]' },
+    });
+    app['onFormSave']({ type: 'trim', attributes: {} });
+
+    expect(JSON.parse(app['jsonText']())).toEqual({
+      name: 'New transform',
+      type: 'concat',
+      attributes: { values: ['Dept: ', { type: 'trim', attributes: {} }] },
+    });
+    expect(app['requirements']().map((input) => input.kind)).toEqual(['implicit']);
   });
 
   it('should insert a block dropped on the output arrow', async () => {

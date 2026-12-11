@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { FlowNode, LITERAL_EDIT_EVENT, LiteralEditDetail } from './flow-node';
+import { FlowNode, LITERAL_EDIT_EVENT, LiteralEditDetail, NODE_DELETE_EVENT } from './flow-node';
 import { TransformNodeComponent } from './transform-node.component';
 
 describe('TransformNodeComponent', () => {
@@ -45,6 +45,24 @@ describe('TransformNodeComponent', () => {
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     field.dispatchEvent(new Event('blur'));
     expect(edits).toEqual([{ nodeId: node.id, text: 'Bar' }]);
+  });
+
+  it('offers a delete button on transform blocks only', () => {
+    expect(render().element.querySelector('[data-testid="node-delete"]')).toBeNull();
+
+    const block = new FlowNode(
+      { id: 'b1', kind: 'operation', type: 'trim', label: 'Trim', summary: 'Trim', attributes: [], unknownType: false },
+      { category: 'Text', tone: 'neutral', title: 'Trim' } as FlowNode['view'],
+    );
+    const fixture = TestBed.createComponent(TransformNodeComponent);
+    fixture.componentInstance.data = block;
+    fixture.componentInstance.emit = () => undefined;
+    fixture.componentInstance.ngOnChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const deleted: string[] = [];
+    element.addEventListener(NODE_DELETE_EVENT, (event) => deleted.push((event as CustomEvent<string>).detail));
+    (element.querySelector('[data-testid="node-delete"]') as HTMLButtonElement).click();
+    expect(deleted).toEqual(['b1']);
   });
 
   it('cancels the edit with Escape', () => {

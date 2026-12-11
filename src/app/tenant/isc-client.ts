@@ -291,6 +291,75 @@ export async function previewOnTenant(
   }
 }
 
+/**
+ * Saves the transform in the tenant: replaces the one with `existingId`, or creates it when null.
+ * ISC lets an update change only the attributes; the name and type must stay as they are.
+ */
+export async function saveTransform(
+  apiBase: string,
+  token: string,
+  document: Record<string, unknown>,
+  existingId: string | null,
+  transport: IscTransport,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ListedTransform> {
+  const path = existingId ? `/v3/transforms/${encodeURIComponent(existingId)}` : '/v3/transforms';
+  const response = await send(fetchImpl, transport, apiBase, path, token, {
+    method: existingId ? 'PUT' : 'POST',
+    body: JSON.stringify({ name: document['name'], type: document['type'], attributes: document['attributes'] ?? {} }),
+  });
+  if (!response.ok) {
+    const action = existingId ? 'update transforms' : 'create transforms';
+    throw new Error(await explain(response, 'The tenant refused to save the transform.', action));
+  }
+  const saved = summarize(await response.json());
+  if (!saved) {
+    throw new Error('The tenant did not return the saved transform.');
+  }
+  return saved;
+}
+
+/** Every identity profile, with its identity attribute mappings. */
+export async function listIdentityProfiles(
+  apiBase: string,
+  token: string,
+  transport: IscTransport,
+  fetchImpl: typeof fetch = fetch,
+): Promise<unknown[]> {
+  const pageSize = 250;
+  const profiles: unknown[] = [];
+  for (let offset = 0; offset < 5000; offset += pageSize) {
+    const response = await send(fetchImpl, transport, apiBase, `/v3/identity-profiles?limit=${pageSize}&offset=${offset}`, token);
+    if (!response.ok) {
+      throw new Error(await explain(response, 'The tenant refused to list identity profiles.', 'read identity profiles'));
+    }
+    const batch = (await response.json()) as unknown;
+    if (!Array.isArray(batch)) {
+      throw new Error('The tenant did not return an identity profile list.');
+    }
+    profiles.push(...batch);
+    if (batch.length < pageSize) {
+      break;
+    }
+  }
+  return profiles;
+}
+
+export async function deleteTransform(
+  apiBase: string,
+  token: string,
+  id: string,
+  transport: IscTransport,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const response = await send(fetchImpl, transport, apiBase, `/v3/transforms/${encodeURIComponent(id)}`, token, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    throw new Error(await explain(response, 'The tenant refused to delete the transform.', 'delete transforms'));
+  }
+}
+
 async function send(
   fetchImpl: typeof fetch,
   transport: IscTransport,

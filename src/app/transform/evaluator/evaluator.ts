@@ -23,6 +23,8 @@ export interface EvaluationInputs {
   accountAttributes: Record<string, string | null>;
   /** Keyed by identity attribute name. */
   identityAttributes: Record<string, string | null>;
+  /** The tenant's transforms by name, which reference steps run; absent when no tenant is connected. */
+  transforms?: ReadonlyMap<string, unknown>;
   now?: Date;
 }
 
@@ -60,8 +62,15 @@ export function accountKey(sourceName: string, attributeName: string): string {
   return `${sourceName} › ${attributeName}`;
 }
 
-/** The values a user must supply to run the transform: implicit input and attribute lookups. */
-export function requiredInputs(document: unknown): RequiredInput[] {
+/**
+ * The values a user must supply to run the transform: implicit input and attribute lookups,
+ * including those of the tenant transforms it references.
+ */
+export function requiredInputs(
+  document: unknown,
+  transforms?: ReadonlyMap<string, unknown>,
+  followed: ReadonlySet<string> = new Set(),
+): RequiredInput[] {
   const found = new Map<string, RequiredInput>();
   const seen = new WeakSet<object>();
 
@@ -100,6 +109,21 @@ export function requiredInputs(document: unknown): RequiredInput[] {
           found.set(`identity:${name}`, { key: name, kind: 'identity', label: name, detail: 'Identity attribute' });
         }
       }
+      const referenced = String(attributes['id'] ?? '');
+      const target = type === 'reference' ? transforms?.get(referenced) : undefined;
+      if (target !== undefined && !followed.has(referenced)) {
+        // The referenced transform reads the step's input instead of the implicit input, when it has one.
+        const ownInput = Object.prototype.hasOwnProperty.call(attributes, 'input');
+        for (const input of requiredInputs(target, transforms, new Set([...followed, referenced]))) {
+          if (input.kind === 'implicit') {
+            if (!ownInput) {
+              found.set(IMPLICIT_KEY, input);
+            }
+          } else {
+            found.set(`${input.kind}:${input.key}`, input);
+          }
+        }
+      }
       visit(attributes);
       return;
     }
@@ -111,8 +135,13 @@ export function requiredInputs(document: unknown): RequiredInput[] {
   return [...found.values()].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 }
 
-export function evaluateTransform(document: unknown, inputs: EvaluationInputs): Evaluation {
-  const evaluator = new Evaluator(inputs);
+/** `chain` names the referenced transforms being evaluated, outermost first. */
+export function evaluateTransform(
+  document: unknown,
+  inputs: EvaluationInputs,
+  chain: readonly string[] = [],
+): Evaluation {
+  const evaluator = new Evaluator(inputs, chain);
   let result: StepResult;
   try {
     evaluator.run(document as Record<string, unknown>, []);
@@ -215,7 +244,10 @@ class Evaluator {
   private readonly now: Date;
   private depth = 0;
 
-  constructor(private readonly inputs: EvaluationInputs) {
+  constructor(
+    private readonly inputs: EvaluationInputs,
+    private readonly chain: readonly string[],
+  ) {
     this.now = inputs.now ?? new Date();
   }
 
@@ -381,16 +413,46 @@ class Evaluator {
       }
 
       case 'reference':
-        throw new StepError(
-          `This step reuses the transform "${String(attrs['id'] ?? '?')}", which is not loaded here.`,
-        );
+        return this.reference(at, String(attrs['id'] ?? ''));
       case 'rule':
-        throw new StepError('Rules run on the tenant and cannot be calculated here.');
+        throw new StepError(
+          'Rules run only on the tenant, so this step cannot be calculated here. Use Run on tenant in Test › Identity.',
+        );
       case 'rfc5646':
         throw new StepError('The RFC 5646 language table is not available offline.');
       default:
         throw new StepError(`"${type}" is not a known transform type, so it cannot be calculated.`);
     }
+  }
+
+  /**
+   * Runs the tenant transform the step names. It reads the step's input as its implicit input,
+   * or, without one, the implicit input of this transform, as the tenant does.
+   */
+  private reference(at: AttributeReader, name: string): Value {
+    const transforms = this.inputs.transforms;
+    if (!transforms) {
+      throw new StepError(`This step reuses the transform "${name}". Connect to the tenant to calculate it.`);
+    }
+    const target = transforms.get(name);
+    if (target === undefined) {
+      throw new StepError(`The tenant has no transform named "${name}".`);
+    }
+    if (this.chain.includes(name)) {
+      throw new StepError(`The transform "${name}" ends up referencing itself.`);
+    }
+    const input = at.input();
+    const nested = evaluateTransform(
+      target,
+      { ...this.inputs, implicitInput: input === null ? null : String(input), now: this.now },
+      [...this.chain, name],
+    );
+    if (!nested.result.ok) {
+      const cause = [...nested.steps.values()].find((step) => !step.ok && !step.upstream);
+      const error = cause && !cause.ok ? cause.error : nested.result.error;
+      throw new StepError(`The transform "${name}" failed: ${error}`);
+    }
+    return nested.result.value;
   }
 
   private firstValid(at: AttributeReader): Value {

@@ -30,14 +30,16 @@
             role="tabpanel"
             [hidden]="openTab() !== 'tenant'"
             (loaded)="onTenantTransform($event)"
+            (create)="loadExample(blankExampleId)"
           />
-          <app-example-list
-            role="tabpanel"
-            [hidden]="openTab() !== 'examples'"
-            [active]="exampleId()"
-            [blankId]="blankExampleId"
-            (pick)="loadExample($event)"
-          />
+          @if (!hosted()) {
+            <app-example-list
+              role="tabpanel"
+              [hidden]="openTab() !== 'examples'"
+              [active]="exampleId()"
+              (pick)="loadExample($event)"
+            />
+          }
           <div class="file-tab" role="tabpanel" [hidden]="openTab() !== 'file'">
             <label class="file">
               <input type="file" accept="application/json,.json" (change)="onFile($event)" />
@@ -69,6 +71,12 @@
           @if (errorMessage(); as message) {
             <p class="error" role="alert">{{ message }}</p>
           }
+          <app-transform-actions
+            class="transform-actions"
+            [document]="connectedDocument()"
+            [name]="transformName()"
+            (metaChange)="onMetaChange($event)"
+          />
         </app-source-section>
 
         <app-source-section
@@ -178,6 +186,7 @@
       [layoutKey]="layoutKey()"
       (nodeSelected)="onSelected($event)"
       (nodeEdit)="onNodeEdit($event)"
+      (nodeDelete)="onNodeDelete($event)"
       (connectRequest)="onConnectRequest($event)"
       (disconnectRequest)="onDisconnectRequest($event)"
       (blockDropped)="onBlockDropped($event)"
@@ -197,7 +206,7 @@
       <p class="notice" role="status" data-testid="notice">{{ message }}</p>
     }
     @if (!graph().rootId && !graph().nodes.length) {
-      <p class="canvas-hint">Drag a block from the Blocks pane, or double-click one, then connect it to <strong>out</strong>.</p>
+      <p class="canvas-hint">Drag a block from the Blocks pane onto <strong>out</strong>, or double-click one and connect it to <strong>out</strong>.</p>
     }
   </main>
 
@@ -364,7 +373,7 @@
 @if (guide() === 'intro') {
   <app-quick-guide (closed)="guide.set('closed')" (tour)="guide.set('tour')" />
 } @else if (guide() === 'tour') {
-  <app-guide-tour [steps]="guideSteps" (prepare)="onGuideStep($event)" (closed)="guide.set('closed')" />
+  <app-guide-tour [steps]="guideSteps()" (prepare)="onGuideStep($event)" (closed)="guide.set('closed')" />
 }
 @if (tooltip.current(); as tip) {
   <div

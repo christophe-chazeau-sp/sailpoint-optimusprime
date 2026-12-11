@@ -1,216 +1,125 @@
-# ISC Transform visualizer and editor
+# ISC Transform visualizer and editor — SailPoint ISC UI plugin
 
-A visualizer and editor for SailPoint Identity Security Cloud (ISC) transforms. Load a transform, or build one from blocks, and see it as a left-to-right data-flow diagram. Every step is calculated locally with test values, and the whole transform can be previewed on a real identity of your tenant.
+See SailPoint Identity Security Cloud (ISC) transforms as left-to-right data-flow diagrams, build and edit them from blocks, calculate every step with test values, and preview them on real identities of your tenant.
 
-The published app is at https://christophe-chazeau-sp.github.io/sailpoint-optimusprime/. The tenant features need the app to run locally (see [Run locally](#run-locally)), because browsers block direct calls from that site to ISC.
+- **Open** a transform from the tenant (search by name), from a `.json` file, or start from an empty one.
+- **Read** it as a diagram, with the path actually taken highlighted and a plain-English sentence describing the whole transform.
+- **Edit** it on the canvas: drag blocks from a palette, drop them on inputs or arrows, edit values in place, undo and redo. The JSON follows every edit.
+- **Test** it locally: every step is calculated with the values you type, including references to other tenant transforms.
+- **Preview** it on an identity of the tenant: fill the test values from a real identity, then let ISC calculate the result and compare it with the local one.
+- **Save** it to the tenant: create, replace, rename, duplicate, and delete with a usage check and a backup download.
+- **Guided tour** on first launch.
 
-The version in the lower right starts at **0.1**. Every later commit increments it.
+The plugin has no backend. ISC loads it in a sandboxed iframe, and the app calls the tenant's APIs directly from the browser with the signed-in user's token, obtained from `@sailpoint/ui-plugin-sdk`. The token carries the user's own rights, narrowed to the `apiScopes` declared in [`sp-ui-plugin.json`](sp-ui-plugin.json): the plugin can never do more than the user could do in ISC.
+
+The same app also runs standalone, outside ISC, with its own sign-in form. See [Standalone mode](#standalone-mode).
 
 > [!WARNING]
-> Local results are a simulation. Velocity templates in particular are rendered by a JavaScript engine, not by ISC's Java engine. Read [Warnings](#warnings) and check important transforms on a tenant before using them in production.
+> Local results are a simulation. Velocity templates in particular are rendered by a JavaScript engine, not by ISC's Java engine. Read [Local evaluation and its limits](doc/evaluation.md) and check important transforms with **Run on tenant** before using them in production.
 
-## Run locally
+## Behaviour by user rights
+
+| Feature | Needs | Without it |
+|---|---|---|
+| Edit, diagram, explanation, local evaluation, file upload | Nothing | — |
+| Open and search tenant transforms; evaluate references | `idn:transform:read` | The tenant list and references report the API error |
+| Create, save, rename, delete | `idn:transform:manage` | The save fails with the API's message |
+| Find an identity | `sp:search:read` | The identity search fails |
+| Fill test values from an identity's accounts | `idn:accounts:read` | Account values stay empty |
+| Run on tenant | `idn:identity-profile:manage` and `idn:transform:manage` | The preview fails; local results still show |
+| "Used by" list before deleting | `idn:identity-profile:read` | The dialog says identity profiles could not be checked |
+
+Each feature also needs the user to hold the matching right in ISC, through their user level.
+
+## Prerequisites
+
+- Node.js 22 or later.
+- The [SailPoint CLI](https://developer.sailpoint.com/docs/tools/cli) 2.8 or later, signed in to the tenant. Older versions reject the manifest's `iframeSandbox` field.
+- The UI plugins feature and licence on the tenant. `sail ui-plugins list` reports when they are missing.
+
+## Development
+
+1. Install the dependencies:
+
+   ```bash
+   npm install
+   ```
+
+2. Register the plugin, visible only to you:
+
+   ```bash
+   sail ui-plugins create --private
+   ```
+
+3. Upload a first build. Until the instance has one, the tenant shows "Plugin not found", even for your local copy:
+
+   ```bash
+   npm run plugin:deploy
+   ```
+
+4. Start the dev server with the plugin's security headers:
+
+   ```bash
+   npm run start:plugin
+   ```
+
+5. Link it and open the printed URL, which ends with `?spPluginDev=4200`. Accept the `https://localhost:4200` certificate first, and allow local network access if Chrome asks:
+
+   ```bash
+   sail ui-plugins link
+   ```
+
+ISC now loads your dev server instead of the uploaded build, for your identity only. `sail ui-plugins unlink` stops it.
+
+Run the tests with `npx ng test --watch=false`.
+
+## Deploy
 
 ```bash
-npm start
+npm run plugin:validate        # check sp-ui-plugin.json
+npm run plugin:push-manifest   # only when sp-ui-plugin.json changed
+npm run plugin:deploy          # build and upload
 ```
 
-Open http://localhost:4200/. The development server forwards tenant calls through a local proxy (`proxy.conf.js`) to the tenant you sign in to, so the browser is not blocked.
+The upload goes to whichever tenant the CLI is signed in to. To open the plugin to every user, push the manifest without `--private`. To add it to the menus: **Admin › Global › System Settings › Customize Navbar**, a custom item, **Add sub menu item**, destination **Plugin**, then `optimus-prime`.
 
-```bash
-npx ng test --watch=false
-```
+To install it in another tenant, sign the CLI in to that tenant and run `sail ui-plugins create`, then `npm run plugin:deploy`. See [Running as an ISC UI plugin](doc/ui-plugin.md) for visibility, slots and the details.
 
-`registry.npmjs.org` is blocked on this network, so `.npmrc` points npm at a public mirror.
+## Manifest notes
 
-## Features
+- **Alias:** `optimus-prime`. The CLI finds the instance by alias, so there are no plugin IDs to track.
+- **`apiScopes`:** the six scopes in the table above.
+- **`contentSecurityPolicies`:** `style-src 'unsafe-inline'`, for the inline styles Angular and CodeMirror add. No external scripts, fonts or images are loaded.
+- **`iframeSandbox`:** `allow-downloads`, for the backup download before deleting a transform.
+- **`slots`:** `full-page`, so the plugin is a page at `https://<tenant>/ui/plugin/<id>`. No `restrictToUsers` in the file: use `--private` or `--restrict-to-users` on `create` or `push-manifest`.
+- **`name`** and **`description`:** English and French.
+- **Build:** relative base href and `inlineCritical: false` in `angular.json`, because the plugin's CSP blocks the inline `onload` handler of critical CSS inlining.
 
-### The source pane
+## Standalone mode
 
-The left pane has the tenant status at the top, then three numbered sections. Each section folds by its title, and the app remembers which ones are folded.
+Outside ISC, the app shows a sign-in form that accepts a JWT access token or a client ID and secret. Tokens and secrets stay in memory only.
 
-1. **Open a transform**, with three tabs:
-   - **Tenant:** search the connected tenant's transforms. This tab opens on its own when you connect.
-   - **Examples:** the built-in examples, and **New empty transform** to start from a blank canvas.
-   - **File:** choose a `.json` file, or drop one.
-2. **JSON document:** the transform itself. Paste or type JSON here. When this section is folded and the JSON is invalid, its title says so.
-3. **Test**, with two tabs:
-   - **Values:** the values the transform reads (see [Test values](#test-values-and-local-evaluation)).
-   - **Identity:** preview with a real identity of the tenant (see [Preview](#preview-with-a-tenant-identity)).
+- **Locally:** `npm start`, then http://localhost:4200/. The dev server forwards tenant calls through `proxy.conf.js`, so the browser does not block them.
+- **GitHub Pages:** https://christophe-chazeau-sp.github.io/sailpoint-optimusprime/, published from `main`. Browsers block calls from that site to ISC, so only the offline features work there.
 
-### JSON and diagram
+In standalone mode the built-in examples are available, and the guided tour starts from the **?** button.
 
-The diagram follows the JSON as you type. When the JSON is invalid, the last valid diagram stays and the editor marks the error. Clicking in the JSON selects the matching step, and selecting a step highlights its JSON.
+## Scripts
 
-### Connect to a tenant
+| Script | Does |
+|---|---|
+| `npm start` | Standalone dev server, with the tenant proxy |
+| `npm run start:plugin` | Dev server over HTTPS with the plugin's headers, for `sail ui-plugins link` |
+| `npm run build` | Production build in `dist/sailpoint-optimusprime/browser` |
+| `npm run watch` | Development build on every change |
+| `npm test` | Unit tests (Vitest) in watch mode |
+| `npm run plugin:validate` | Check `sp-ui-plugin.json` |
+| `npm run plugin:push-manifest` | Apply `sp-ui-plugin.json` changes to the tenant |
+| `npm run plugin:deploy` | Build, then upload to the tenant |
 
-- The strip under the title always shows whether you are connected. Click **Connect** to open the sign-in form.
-- Sign in with a **JWT access token**, or with a **client ID and secret**.
-- The tenant can be a name (`acme`), a UI address (`acme.identitynow.com`), or an API address (`acme.api.identitynow.com`). Demo and preprod domains (`identitynow-demo.com`, `identitynow-preprod.com`) work too. The API host is filled in when it is missing.
-- When connected, the strip turns green and shows the tenant, with a **Disconnect** link.
-- With a JWT, the strip counts down to the token's expiry. It turns amber in the last two minutes and red once the token has expired.
-- A JWT issued by another tenant, or one that has already expired, is refused before any call, with a message saying why.
-- In **Open a transform › Tenant**, search the tenant's transforms by any part of their name, and click one to load it.
+## Documentation
 
-The token and the secret stay in memory only. The tenant address and the sign-in method are remembered in the browser.
-
-### Read the diagram
-
-- Each step is a box. Literal values are pills sized to their text. The **in** pill is the transform input, and the **out** pill shows the final result: green when it succeeds, red when it fails.
-- A dashed **Implicit input** box marks where a step reads the value of the source attribute the transform is mapped to.
-- Steps that were calculated are joined by blue arrows. Branches that were not used stay gray.
-- A conditional may declare extra attributes as variables. Dashed arrows labeled with the variable's name and current value run from the conditional to each step that reads it.
-- Steps that use Velocity show a **V** bubble. Hover over it for a reminder that the tenant may behave differently.
-- Drag boxes around. The diagram buttons reset the layout, the zoom, or both. The minimap button shows an overview of large transforms.
-- The left pane can be resized (double-click the splitter to reset it). Each side pane can be folded, and the app remembers your choice.
-
-### Plain-English explanation
-
-Under **Transform output**, the **What it does** card reads the whole transform as one sentence. For example: "Returns 'terminated' if `endDate` is on or before now; otherwise 'active' if `startDate` is on or before now; otherwise 'preHire' if `startDate` is after now; otherwise 'active'."
-
-- Nested conditionals and date comparisons are read as one chain of "otherwise ... if ..." clauses.
-- Conditional variables and steps nested too deeply to read inline are explained in "Where ..." lines under the sentence.
-- Known pitfalls show as warnings, such as `#set($x = null)$x`, which fails on the tenant, and Velocity templates in general.
-- Names of attributes, sources and patterns are shown as chips. The card starts folded, and a test-tube icon before its title marks it as an experimental guess. Click its title to open it, and the app remembers whether it is open.
-
-The explanation is built from rules, without AI, so it works offline and gives the same answer every time. It says what the transform literally does, not why.
-
-### Inspect a step
-
-Select a step to see, in the right pane:
-
-- **In plain English:** one line saying what the step does, such as "Returns the identity's `email` in lowercase."
-- Its name, type, description and output.
-- The variables it declares, with their values.
-- Every input with its value. The input the step actually used is highlighted, for example the branch a conditional took, or the lookup entry it matched.
-- Its Velocity template, when it has one.
-- Its own JSON.
-- **Edit** and **Delete** buttons, and an **Unplug** button on each connected input.
-
-### Edit a transform
-
-- **Blocks pane:** every transform type, in folded sections (Sources, Text, Dates, Logic, Formats, Generators). Search finds blocks by name, type or description and opens the matching sections. Drag a block onto the canvas, or double-click it.
-- **Block form:** a form opens to set up the new block. Common attributes have their own fields. A block that reads an input can take a typed value, such as `"input": "fr"` for ISO3166, a block connected on the canvas, or nothing, to read the implicit input. Tables, patterns and other structured attributes are edited as raw JSON. Attributes the form does not know are kept as they are.
-- **Edit a block:** double-click it, or use **Edit** in the right pane.
-- **Edit a value on the canvas:** click a value pill such as `"Foo"` to select it, then click it again to type a new value. Enter or clicking away saves it, and Escape cancels. A number or true/false stays one when the new text still reads as one.
-- **Connect blocks:** drag from a block's output dot to another block's input dot, or to **out**. An output feeds one input at a time, so connecting it elsewhere moves the arrow. Pick an arrow up by its end to move it or drop it, or click an arrow and press Delete to disconnect it.
-- **Insert a block on an arrow:** drop a block from the Blocks pane onto an arrow, or drag an unconnected block onto one. The arrow glows while the block is over it. On drop, the block sits between the arrow's two ends: the source feeds the block's first free input (or its list, such as concat's values), and the block takes the source's place. The block form does not ask for the input the arrow fills. The block moves just after the source, and the boxes after it shift right to make room.
-- **Unconnected blocks:** they float on the canvas with a **Not connected** badge, and stay out of the JSON until you connect them.
-- **Delete:** press Delete or Backspace with a block selected, or use **Delete** in the right pane.
-- **Undo and redo:** Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z, or the buttons over the canvas. Typing in the JSON editor counts as one step.
-
-Every edit updates the JSON document and keeps its formatting. Boxes keep their positions while you edit, and **Reset layout** arranges them again.
-
-### Test values and local evaluation
-
-The **Values** tab of **Test** lists everything the transform reads: the implicit input, account attributes (by source) and identity attributes. Type a value in each field, or leave it blank for null. Blank fields have a light red background and a "no value" tag, and the **Test** title shows how many are still blank. The diagram, the right pane and the transform output update as you type.
-
-### Preview with a tenant identity
-
-When connected to a tenant, the **Identity** tab of **Test**:
-
-1. **Find an identity** by name or email. The exact text is searched first. If nothing matches, each word is searched as the start of a name or email.
-2. **Fill the test values.** The identity's attributes and accounts fill the **Values** tab, which says which identity filled it. Any field you edit overrides the identity's value, and picking another identity resets them.
-3. **Choose the implicit input.** If the transform uses one, pick a source and one of the identity's account attributes, as in an identity profile mapping.
-4. **Run on tenant.** ISC calculates the transform for this identity. The app shows ISC's output or error, and whether it matches the local result.
-
-## Evaluation
-
-The app calculates these types locally: `accountAttribute`, `identityAttribute`, `lower`, `upper`, `trim`, `base64Encode`, `base64Decode`, `decomposeDiacriticalMarks`, `normalizeNames`, `concat`, `join`, `firstValid`, `static`, `conditional`, `indexOf`, `lastIndexOf`, `leftPad`, `rightPad`, `substring`, `split`, `replace`, `replaceAll`, `lookup`, `dateFormat`, `dateMath`, `dateCompare`, `e164phone`, `iso3166`, `displayName`, `randomAlphaNumeric`, `randomNumeric`, `uuid` and `usernameGenerator`.
-
-Not calculated locally (the step reports why):
-
-- `rule`: rules run only on the tenant.
-- `reference`: the referenced transform is not loaded in the app.
-- `rfc5646`: the language table is not available offline.
-
-Partly calculated:
-
-- `iso3166` only produces the `alpha2` format.
-- `e164phone` knows the calling codes of common regions only.
-- `usernameGenerator` renders the first pattern only, with an empty `$uniqueCounter`, and does not check uniqueness.
-- `randomAlphaNumeric`, `randomNumeric` and `uuid` give a new random value on every calculation.
-
-The [tenant check](tenant-check/README.md) scripts run recorded cases on a tenant and turn the results into tests, so the local evaluator has to agree with ISC on them.
-
-## Warnings
-
-### Velocity is simulated
-
-ISC renders `static` values, `replace` replacements and other templates with Apache Velocity, written in Java. The app uses [velocityjs](https://github.com/shepherdwind/velocity.js), a JavaScript engine, and adapts it to what the tenant showed:
-
-- **Strict mode:** printing an undefined or `null` reference is an error, even when written `$!x`.
-- **Unset variables:** `#set($x = null)` leaves `$x` unset, so printing it afterwards fails.
-- **True and false in `#if`:** only `null` and `false` count as false. An empty string counts as true.
-- **Java string methods:** methods such as `substring`, `split` and `replaceAll` follow Java's rules, including errors for out-of-range indexes.
-
-Anything outside the recorded cases can still differ: other Java methods, number formatting, macros, or unusual syntax. Steps that use Velocity carry a **V** bubble as a reminder. Test them with **Run on tenant** before production.
-
-### `#set($forceNull = null)$forceNull` does not return null
-
-A popular way to force a null result fails on the tenant instead, with *Error rendering template: $forceNull has no value*. Two details make it worse:
-
-- **Inside a `replace`:** the `replacement` is rendered **before** the regex is applied, so it fails even when the regex does not match.
-- **Under `firstValid` with `ignoreErrors`:** the error is turned into null for **every** input, not only the one you wanted to clear.
-
-To return null only in some cases, render an undefined variable only in that branch, and wrap the step in a `firstValid` with `ignoreErrors: true`:
-
-```json
-{
-  "type": "firstValid",
-  "attributes": {
-    "ignoreErrors": true,
-    "values": [
-      {
-        "type": "static",
-        "attributes": {
-          "license": { "type": "conditional", "attributes": { "...": "..." } },
-          "value": "#if($license == 'NULL_VALUE')$noValue#{else}$license#end"
-        }
-      }
-    ]
-  }
-}
-```
-
-### Dates
-
-- All dates are calculated in **UTC**. `now` is your computer's clock at the time of the calculation, so results near midnight or near a threshold (such as `now-60d`) can differ from a later identity refresh.
-- `dateFormat` returns null, without an error, for an input that does not match `inputFormat`, as the tenant does. With `ISO8601` as the input format, only `yyyy-MM-ddTHH:mm:ss.SSS` plus a zone is accepted.
-- `dateMath` prints dates in Java's format (`2026-02-28T00:00Z`), clamps month ends (January 31 plus one month is February 28), and rounds up to the start of the next unit.
-- A `dateMath` expression that starts with `now` ignores its input. Any other expression applies to the input date.
-
-### Several accounts on one source
-
-When an identity has several accounts on the same source, ISC sorts them by creation date, oldest first, and uses the first one with a non-null value. On an `accountAttribute` step, `accountSortAttribute`, `accountSortDescending`, `accountReturnFirstLink`, `accountFilter` and `accountPropertyFilter` change that rule. The implicit input of an identity profile mapping always uses the default rule.
-
-The app does not apply this rule yet:
-
-- **Local calculation:** it ignores those options and reads one value per source and attribute.
-- **Identity preview:** it fills that value from the first matching account the API returns, which may not be the one ISC uses.
-
-When it matters, compare with **Run on tenant**.
-
-### What Run on tenant changes
-
-- **A temporary transform:** ISC's preview only works with saved transforms. The app saves a copy named `optimusprime-preview-…`, runs the identity preview (`POST /v3/identity-profiles/identity-preview`), and deletes the copy afterwards, even when the preview fails. Your own transforms are not touched, and nothing is saved on the identity.
-- **Mapped attribute:** the preview maps the transform onto the identity's `displayName` attribute, which every tenant has. It affects only the preview result.
-- **Permissions:** your credentials must be allowed to create and delete transforms, search identities, list accounts and run identity previews.
-- **Where to use it:** prefer a sandbox or development tenant.
-
-### Credentials
-
-- JWT access tokens expire after a few minutes. Paste a new one when the tenant strip turns red.
-- Tokens and secrets are never written to disk or to browser storage. Only the tenant address is remembered.
-
-## Version
-
-`src/app/version.ts` is the version shown in the app. `package.json` keeps the same number with a trailing `.0` (`0.1` and `0.1.0`).
-
-`scripts/pre-commit` runs `scripts/bump-version.mjs`, which increments the number after the dot (`0.1` becomes `0.2`) and stages both files. `npm install` copies that hook into `.git/hooks`, so the bump happens on the next commit.
-
-## Publishing
-
-Pushes to `main` run `.github/workflows/pages.yml`. The workflow builds the Angular app with base href `/sailpoint-optimusprime/` and deploys it to GitHub Pages.
-
-The repository remote is https://github.com/christophe-chazeau-sp/sailpoint-optimusprime. Local credentials live in `.config/`, which Git ignores.
+- [Features](doc/features.md)
+- [Local evaluation and its limits](doc/evaluation.md)
+- [Running as an ISC UI plugin](doc/ui-plugin.md)
+- [Development](doc/development.md): code layout, versioning, publishing

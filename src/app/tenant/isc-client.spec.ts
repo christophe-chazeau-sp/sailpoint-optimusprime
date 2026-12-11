@@ -1,11 +1,13 @@
 import {
   accessToken,
   bearerToken,
+  deleteTransform,
   directTransport,
   identityQueries,
   listAccounts,
   listTransforms,
   previewOnTenant,
+  saveTransform,
   searchIdentities,
   tokenClaims,
 } from './isc-client';
@@ -134,6 +136,52 @@ describe('isc client', () => {
       'bad identity',
     );
     expect(calls.map((call) => call.method)).toEqual(['POST', 'POST', 'DELETE']);
+  });
+
+  it('creates a new transform and replaces an existing one by id', async () => {
+    const calls: { method: string; url: string; body: unknown }[] = [];
+    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      calls.push({ method: init?.method ?? 'GET', url: String(url), body });
+      return jsonResponse({ id: 't9', ...body }, init?.method === 'POST' ? 201 : 200);
+    }) as typeof fetch;
+    const document = { id: 'old', name: 'Mine', type: 'lower', attributes: { input: 'A' }, internal: false };
+
+    const created = await saveTransform(API, 'token', document, null, directTransport(), fetchImpl);
+    const updated = await saveTransform(API, 'token', document, 't9', directTransport(), fetchImpl);
+
+    expect(calls.map((call) => [call.method, call.url])).toEqual([
+      ['POST', `${API}/v3/transforms`],
+      ['PUT', `${API}/v3/transforms/t9`],
+    ]);
+    expect(calls[0].body).toEqual({ name: 'Mine', type: 'lower', attributes: { input: 'A' } });
+    expect(created).toEqual(expect.objectContaining({ id: 't9', name: 'Mine', type: 'lower' }));
+    expect(updated.id).toBe('t9');
+  });
+
+  it('explains why the tenant refused to save', async () => {
+    const fetchImpl = (async () => jsonResponse({ messages: [{ text: 'Name already in use' }] }, 400)) as typeof fetch;
+    const document = { name: 'Mine', type: 'lower', attributes: {} };
+    await expect(saveTransform(API, 'token', document, null, directTransport(), fetchImpl)).rejects.toThrow(
+      'Name already in use',
+    );
+    const forbidden = (async () => new Response(null, { status: 403 })) as typeof fetch;
+    await expect(saveTransform(API, 'token', document, 't1', directTransport(), forbidden)).rejects.toThrow(
+      'not allowed to update transforms',
+    );
+  });
+
+  it('deletes a transform by id', async () => {
+    const calls: string[] = [];
+    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push(`${init?.method} ${String(url)}`);
+      return String(url).endsWith('/used')
+        ? jsonResponse({ messages: [{ text: 'Transform is in use' }] }, 400)
+        : new Response(null, { status: 204 });
+    }) as typeof fetch;
+    await deleteTransform(API, 'token', 't1', directTransport(), fetchImpl);
+    expect(calls).toEqual([`DELETE ${API}/v3/transforms/t1`]);
+    await expect(deleteTransform(API, 'token', 'used', directTransport(), fetchImpl)).rejects.toThrow('Transform is in use');
   });
 });
 

@@ -23,7 +23,13 @@
     @if (data.inputValues.length) {
       <span class="inputs">
         @for (input of data.inputValues; track input.key) {
-          <span class="io-line" [class.open]="input.open" [title]="input.key + ' ' + input.text">
+          <span
+            class="io-line"
+            [class.open]="input.open"
+            [class.drop]="input.slot !== undefined && input.slot === data.dropKey"
+            [attr.data-input-slot]="input.slot ?? null"
+            [title]="input.key + ' ' + input.text"
+          >
             <span class="io-name" [class.variable]="input.key.startsWith('$')">in {{ input.key }}</span> {{ input.text }}
           </span>
         }
@@ -39,7 +45,23 @@
       </span>
     }
   </div>
-  <span class="menu" aria-hidden="true">•••</span>
+  @if (deletable) {
+    <button
+      type="button"
+      class="delete"
+      data-testid="node-delete"
+      title="Delete this block"
+      aria-label="Delete this block"
+      (pointerdown)="$event.stopPropagation()"
+      (click)="requestDelete($event)"
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M7 7v4M9 7v4" />
+      </svg>
+    </button>
+  } @else {
+    <span class="menu" aria-hidden="true">•••</span>
+  }
   @if (data.model.floating) {
     <span class="badge" data-testid="not-connected">Not connected</span>
   }

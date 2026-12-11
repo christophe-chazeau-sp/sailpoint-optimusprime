@@ -27,6 +27,7 @@ import {
   capsuleSize,
   ARROW_PICK_EVENT,
   LITERAL_EDIT_EVENT,
+  NODE_DELETE_EVENT,
   LiteralEditDetail,
   CapsuleRole,
   EditorNode,
@@ -104,11 +105,18 @@ export interface LiteralChange {
   text: string;
 }
 
-/** A palette block dropped at a point of the canvas content, possibly on an arrow. */
+/** An open input of a block, or of the transform output, that a dropped block fills. */
+export interface InputRef {
+  targetId: string;
+  inputKey: string;
+}
+
+/** A palette block dropped at a point of the canvas content, possibly on an arrow or an open input. */
 export interface BlockDrop {
   type: string;
   position: Point;
   arrow?: ArrowRef;
+  input?: InputRef;
 }
 
 const PORT_SIZE = 2;
@@ -117,6 +125,10 @@ const MAX_FIT_ZOOM = 1.4;
 const PLACE_GAP = 80;
 const DOUBLE_PICK_MS = 400;
 const LITERAL_EDIT_WIDTH = 200;
+
+function graphNodeById(graph: TransformGraph, id: string): TransformNodeModel | undefined {
+  return graph.nodes.find((node) => node.id === id);
+}
 
 /** A literal's JSON text as the user typed it: strings without their quotes. */
 function literalText(json: string): string {
@@ -176,6 +188,7 @@ export class TransformCanvasComponent implements AfterViewInit, OnChanges, OnDes
 
   readonly nodeSelected = output<TransformNodeModel | null>();
   readonly nodeEdit = output<TransformNodeModel>();
+  readonly nodeDelete = output<TransformNodeModel>();
   readonly connectRequest = output<ConnectRequest>();
   readonly disconnectRequest = output<DisconnectRequest>();
   readonly blockDropped = output<BlockDrop>();
@@ -202,6 +215,8 @@ export class TransformCanvasComponent implements AfterViewInit, OnChanges, OnDes
   private selectedConnection: string | null = null;
   /** Rete id of the arrow a dragged block would be inserted on. */
   private armedConnection: string | null = null;
+  /** Box whose open input a dragged block would fill; the input is its {@link EditorNode.dropKey}. */
+  private armedInput: EditorNode | null = null;
   /** Unconnected block being dragged, which can be dropped on an arrow. */
   private draggedBlock: EditorNode | null = null;
   /** A selected literal pill was pressed; releasing it without a drag opens its text field. */
@@ -317,6 +332,7 @@ export class TransformCanvasComponent implements AfterViewInit, OnChanges, OnDes
         key: slot.key.endsWith('[+]') ? slot.key.slice(0, -3) : slot.key,
         text: slot.value ?? (slot.key.endsWith('[+]') ? '+ add' : 'empty'),
         open: true,
+        slot: slot.key,
       }));
     return [...carried, ...open]
       .sort((left, right) => left.index - right.index)
@@ -490,6 +506,68 @@ export class TransformCanvasComponent implements AfterViewInit, OnChanges, OnDes
     this.armedConnection = id;
   }
 
+  private armInput(target: { node: EditorNode; key: string } | undefined): void {
+    const previous = this.armedInput;
+    if (previous === (target?.node ?? null) && previous?.dropKey === target?.key) {
+      return;
+    }
+    if (previous) {
+      previous.dropKey = undefined;
+      void this.area?.update('node', previous.id);
+    }
+    this.armedInput = target?.node ?? null;
+    if (target) {
+      target.node.dropKey = target.key;
+      void this.area?.update('node', target.node.id);
+    }
+  }
+
+  /** Highlights where a block dragged to this point would go: an open input first, else an arrow. */
+  private armDropTarget(clientX: number, clientY: number, dragged?: EditorNode): void {
+    const input = this.inputAt(clientX, clientY, dragged);
+    this.armInput(input);
+    this.armConnection(input ? undefined : this.arrowAt(clientX, clientY, dragged));
+  }
+
+  private disarm(): void {
+    this.armInput(undefined);
+    this.armConnection(undefined);
+  }
+
+  private armedInputRef(): InputRef | undefined {
+    const node = this.armedInput;
+    return node?.dropKey ? { targetId: node.model.id, inputKey: node.dropKey } : undefined;
+  }
+
+  /**
+   * The open input under the pointer: the anchor or input line pointed at, or else the box's first
+   * empty input. Boxes of the dragged block's own tree are ignored.
+   */
+  private inputAt(clientX: number, clientY: number, dragged?: EditorNode): { node: EditorNode; key: string } | undefined {
+    const editor = this.editor;
+    const area = this.area;
+    if (!editor || !area || typeof document.elementsFromPoint !== 'function') {
+      return undefined;
+    }
+    for (const element of document.elementsFromPoint(clientX, clientY)) {
+      const node = editor.getNodes().find((item) => area.nodeViews.get(item.id)?.element.contains(element));
+      if (!node || (dragged && (node.id === dragged.id || node.model.tree === dragged.model.tree))) {
+        continue;
+      }
+      if (node.model.kind !== 'operation' && node.capsule !== 'output') {
+        return undefined;
+      }
+      const slots = (node.model.slots ?? []).filter((slot) => node.inputs[slot.key] && !slot.key.startsWith('$'));
+      const pointed = [
+        element.closest('[data-input]')?.getAttribute('data-input'),
+        element.closest('[data-input-slot]')?.getAttribute('data-input-slot'),
+      ].find((key) => key && slots.some((slot) => slot.key === key));
+      const key = pointed ?? slots.find((slot) => slot.value === undefined)?.key;
+      return key ? { node, key } : undefined;
+    }
+    return undefined;
+  }
+
   /** The arrow under the pointer, ignoring those that touch the dragged block's own tree. */
   private arrowAt(clientX: number, clientY: number, dragged?: EditorNode): FlowConnection | undefined {
     const editor = this.editor;
@@ -531,27 +609,29 @@ export class TransformCanvasComponent implements AfterViewInit, OnChanges, OnDes
     if (event.dataTransfer?.types.includes(BLOCK_MIME)) {
       event.preventDefault();
       event.dataTransfer.dropEffect = 'copy';
-      this.armConnection(this.arrowAt(event.clientX, event.clientY));
+      this.armDropTarget(event.clientX, event.clientY);
     }
   }
 
   protected onDragLeave(event: DragEvent): void {
     const into = event.relatedTarget;
     if (!(into instanceof Node) || !this.host().nativeElement.contains(into)) {
-      this.armConnection(undefined);
+      this.disarm();
     }
   }
 
   protected onDrop(event: DragEvent): void {
     const type = event.dataTransfer?.getData(BLOCK_MIME);
-    const arrow = this.arrowRef(this.armedConnection);
-    this.armConnection(undefined);
+    this.armDropTarget(event.clientX, event.clientY);
+    const input = this.armedInputRef();
+    const arrow = input ? undefined : this.arrowRef(this.armedConnection);
+    this.disarm();
     if (!type) {
       return;
     }
     event.preventDefault();
     this.pendingInsert = arrow ? { arrow } : null;
-    this.blockDropped.emit({ type, position: this.contentPoint(event.clientX, event.clientY), arrow });
+    this.blockDropped.emit({ type, position: this.contentPoint(event.clientX, event.clientY), arrow, input });
   }
 
   private contentPoint(clientX: number, clientY: number): Point {
@@ -773,7 +853,7 @@ export class TransformCanvasComponent implements AfterViewInit, OnChanges, OnDes
       } else if (context.type === 'pointermove') {
         const { event } = context.data;
         if (this.draggedBlock && (event.buttons & 1) === 1) {
-          this.armConnection(this.arrowAt(event.clientX, event.clientY, this.draggedBlock));
+          this.armDropTarget(event.clientX, event.clientY, this.draggedBlock);
         }
       } else if (context.type === 'nodedragged') {
         const press = this.literalPress;
@@ -782,11 +862,14 @@ export class TransformCanvasComponent implements AfterViewInit, OnChanges, OnDes
         if (press?.id === context.data.id && Math.hypot(pointer.x - press.at.x, pointer.y - press.at.y) < 3) {
           void this.startLiteralEdit(context.data);
         }
+        const input = this.armedInputRef();
         const arrow = this.arrowRef(this.armedConnection);
         const block = this.draggedBlock;
-        this.armConnection(undefined);
+        this.disarm();
         this.draggedBlock = null;
-        if (arrow && block?.id === context.data.id) {
+        if (input && block?.id === context.data.id) {
+          this.connectRequest.emit({ sourceId: block.model.id, ...input });
+        } else if (arrow && block?.id === context.data.id) {
           this.pendingInsert = { arrow, blockId: block.model.id };
           this.interceptRequest.emit({ ...arrow, blockId: block.model.id });
         }
@@ -799,6 +882,12 @@ export class TransformCanvasComponent implements AfterViewInit, OnChanges, OnDes
     this.host().nativeElement.addEventListener(ARROW_PICK_EVENT, (event) => {
       this.selectConnection((event as CustomEvent<string>).detail);
       this.nodeSelected.emit(null);
+    });
+    this.host().nativeElement.addEventListener(NODE_DELETE_EVENT, (event) => {
+      const model = this.graph ? graphNodeById(this.graph, (event as CustomEvent<string>).detail) : undefined;
+      if (model) {
+        this.nodeDelete.emit(model);
+      }
     });
     this.host().nativeElement.addEventListener(LITERAL_EDIT_EVENT, (event) => {
       void this.endLiteralEdit((event as CustomEvent<LiteralEditDetail>).detail);
@@ -1204,6 +1293,7 @@ export class TransformCanvasComponent implements AfterViewInit, OnChanges, OnDes
   private async clear(editor: NodeEditor<Schemes>): Promise<void> {
     this.selectedConnection = null;
     this.armedConnection = null;
+    this.armedInput = null;
     this.draggedBlock = null;
     this.literalPress = null;
     this.literalEdit = null;

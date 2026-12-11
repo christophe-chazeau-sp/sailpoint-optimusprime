@@ -38,6 +38,15 @@ describe('BlockFormComponent', () => {
     expect(form.saved[0]).toEqual({ type: 'iso3166', attributes: { input: 'fr' } });
   });
 
+  it('saves when Enter is pressed in a field, without a form to submit', async () => {
+    const form = await open('iso3166');
+    form.type('input', 'fr');
+    const input = form.element.querySelector('[data-field="input"]') as HTMLInputElement;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(form.element.querySelector('form')).toBeNull();
+    expect(form.saved[0]).toEqual({ type: 'iso3166', attributes: { input: 'fr' } });
+  });
+
   it('leaves the input out when it is empty, so the step reads the implicit input', async () => {
     const form = await open('lower');
     expect(form.element.textContent).toContain('Left empty, the step reads the attribute the identity profile maps it to.');

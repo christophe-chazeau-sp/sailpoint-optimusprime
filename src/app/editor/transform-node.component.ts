@@ -3,7 +3,7 @@ import { ClassicPreset } from 'rete';
 import { RefDirective } from 'rete-angular-plugin/22';
 import { DeclaredVariable, formatValue, StepResult } from '../transform/evaluator/evaluator';
 import { ROOT_TREE } from '../transform/workspace/workspace';
-import { EditorNode, inputAnchorRatio, LITERAL_EDIT_EVENT, LiteralEditDetail } from './flow-node';
+import { EditorNode, inputAnchorRatio, LITERAL_EDIT_EVENT, LiteralEditDetail, NODE_DELETE_EVENT } from './flow-node';
 import { TooltipService } from './tooltip.service';
 
 interface Anchor {
@@ -62,6 +62,18 @@ export class TransformNodeComponent implements OnChanges, OnDestroy {
     this.hideVelocityWarning();
   }
 
+  /** Transform blocks can be deleted from the box; values and the transform's ends cannot. */
+  get deletable(): boolean {
+    return this.data.model.kind === 'operation' && this.data.capsule == null;
+  }
+
+  requestDelete(event: Event): void {
+    event.stopPropagation();
+    this.host.nativeElement.dispatchEvent(
+      new CustomEvent(NODE_DELETE_EVENT, { bubbles: true, detail: this.data.model.id }),
+    );
+  }
+
   @HostBinding('style.width.px')
   get width(): number {
     return this.data.width;
@@ -106,6 +118,11 @@ export class TransformNodeComponent implements OnChanges, OnDestroy {
   @HostBinding('class.detached')
   get detached(): boolean {
     return this.data.model.tree != null && this.data.model.tree !== ROOT_TREE;
+  }
+
+  @HostBinding('class.drop-target')
+  get dropTarget(): boolean {
+    return this.data.dropKey !== undefined;
   }
 
   @HostBinding('class.failed')

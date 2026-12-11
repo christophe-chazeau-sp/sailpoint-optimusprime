@@ -2,10 +2,11 @@ import { Component, computed, inject, output, signal } from '@angular/core';
 import { ListedTransform } from './isc-client';
 import { TenantSession } from './tenant-session';
 
-/** The Tenant tab of "Open a transform": search the tenant's transforms by name and load one. */
+/** The Tenant tab of "Open a transform": start a new transform, or search the tenant's by name and load one. */
 @Component({
   selector: 'app-tenant-transforms',
   template: `
+    <button type="button" class="new" data-testid="new-transform" (click)="create.emit()">+ New empty transform</button>
     @if (session.connection()) {
       @if (session.transforms().length) {
         <div class="search-row">
@@ -44,6 +45,8 @@ import { TenantSession } from './tenant-session';
       } @else {
         <p class="hint">This tenant has no transforms.</p>
       }
+    } @else if (session.hosted()) {
+      <p class="hint">Connecting to the tenant…</p>
     } @else {
       <p class="hint">Connect to a tenant to search its transforms.</p>
       <button type="button" class="connect" data-testid="open-sign-in" (click)="session.signInOpen.set(true)">
@@ -114,6 +117,22 @@ import { TenantSession } from './tenant-session';
       background: #e8f2fc;
     }
 
+    .new {
+      align-self: flex-start;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: #0033a1;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .new:hover {
+      text-decoration: underline;
+    }
+
     .results {
       max-height: 200px;
       margin: 0;
@@ -175,6 +194,7 @@ import { TenantSession } from './tenant-session';
 })
 export class TenantTransformsComponent {
   readonly loaded = output<string>();
+  readonly create = output<void>();
   protected readonly session = inject(TenantSession);
   protected readonly search = signal('');
   protected readonly selectedId = signal('');

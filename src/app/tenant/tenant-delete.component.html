@@ -1,0 +1,118 @@
+<button type="button" class="trigger" data-testid="tenant-delete" (click)="start()">
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" />
+  </svg>
+  Delete from tenant…
+</button>
+
+@if (open()) {
+  <div class="overlay">
+    <div class="backdrop" (click)="close()"></div>
+    <div
+      class="dialog"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="delete-title"
+      aria-describedby="delete-warning"
+      data-testid="tenant-delete-panel"
+      (keydown.escape)="close()"
+    >
+      <header>
+        <span class="badge" aria-hidden="true">!</span>
+        <div>
+          <h2 id="delete-title">Delete “{{ transform().name }}”?</h2>
+          <p class="description">From the tenant. This cannot be undone.</p>
+        </div>
+      </header>
+
+      <div class="body">
+        <p class="alert" id="delete-warning">
+          Anything that uses this transform by name stops working, and identities mapped through it fail on their next
+          refresh.
+        </p>
+
+        <section>
+          <h3>Used by</h3>
+          @if (checking()) {
+            <p class="muted">Looking through transforms and identity profiles…</p>
+          } @else if (uses().length) {
+            <ul class="uses" data-testid="tenant-delete-uses">
+              @for (use of uses(); track $index) {
+                <li>
+                  @if (use.kind === 'transform') {
+                    <span class="kind">Transform</span> {{ use.name }}
+                  } @else {
+                    <span class="kind">Identity profile</span> {{ use.name }} <span class="muted">› {{ use.attribute }}</span>
+                  }
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="muted">
+              Nothing found: no transform{{ profilesChecked() ? ' or identity profile' : '' }} in the tenant uses it.
+            </p>
+          }
+          @if (!checking() && !profilesChecked()) {
+            <p class="muted">Identity profiles could not be checked: {{ profileError() }}</p>
+          }
+        </section>
+
+        <section>
+          <h3>Before deleting</h3>
+          <div class="option">
+            <div class="option-text">
+              <strong>Download a backup</strong>
+              <span class="muted">
+                @if (downloaded()) {
+                  Saved as {{ fileName() }}. Check your downloads.
+                } @else {
+                  The tenant's copy, as {{ fileName() }}.
+                }
+              </span>
+            </div>
+            <button type="button" class="secondary" data-testid="tenant-delete-download" (click)="download()">
+              {{ downloaded() ? 'Download again' : 'Download' }}
+            </button>
+          </div>
+          <div class="option">
+            <div class="option-text">
+              <strong>Rename instead of deleting</strong>
+              <span class="muted">Keep it in the tenant as “{{ keptName() }}”.</span>
+            </div>
+            <button type="button" class="secondary" data-testid="tenant-delete-keep" [disabled]="busy()" (click)="keep()">
+              Rename
+            </button>
+          </div>
+        </section>
+
+        <label class="confirm">
+          <span>Type <strong>{{ transform().name }}</strong> to delete it permanently</span>
+          <input
+            type="text"
+            data-testid="tenant-delete-name"
+            spellcheck="false"
+            autocomplete="off"
+            [value]="typed()"
+            (input)="typed.set($any($event.target).value)"
+          />
+        </label>
+      </div>
+
+      <footer>
+        @if (error(); as message) {
+          <p class="error" role="alert">{{ message }}</p>
+        }
+        <button type="button" class="secondary" [disabled]="busy()" (click)="close()">Cancel</button>
+        <button
+          type="button"
+          class="danger"
+          data-testid="tenant-delete-confirm"
+          [disabled]="busy() || typed() !== transform().name"
+          (click)="remove()"
+        >
+          {{ busy() ? 'Working…' : 'Delete permanently' }}
+        </button>
+      </footer>
+    </div>
+  </div>
+}

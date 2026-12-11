@@ -1,12 +1,11 @@
 <div class="backdrop" (click)="cancel.emit()"></div>
-<form
+<div
   class="dialog"
   role="dialog"
   aria-modal="true"
   aria-labelledby="block-form-title"
   data-testid="block-form"
-  novalidate
-  (submit)="submit($event)"
+  (keydown.enter)="submitOnEnter($event)"
 >
   <header>
     <h2 id="block-form-title">{{ title }}</h2>
@@ -221,6 +220,8 @@
       <span class="error" role="alert">{{ formError }}</span>
     }
     <button type="button" class="secondary" (click)="cancel.emit()">Cancel</button>
-    <button type="submit" class="primary" data-testid="block-form-submit">{{ value ? 'Save' : 'Add block' }}</button>
+    <button type="button" class="primary" data-testid="block-form-submit" (click)="submit()">
+      {{ value ? 'Save' : 'Add block' }}
+    </button>
   </footer>
-</form>
+</div>

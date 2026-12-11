@@ -8,6 +8,8 @@ export interface NodeInputValue {
   text: string;
   /** Nothing is plugged in; a block can still be connected here. */
   open?: boolean;
+  /** Input key of an open slot on the canvas, such as `values[+]`, which a dropped block fills. */
+  slot?: string;
 }
 
 /** A value drawn as a pill: a literal, or the whole transform's input or output. */
@@ -25,6 +27,8 @@ export type EditorNode = ClassicPreset.Node & {
   caption?: string;
   /** The literal's text, shown in a field while it is being changed on the canvas. */
   editText?: string;
+  /** Open input that the block being dragged over this box would fill. */
+  dropKey?: string;
 };
 
 export class FlowNode extends ClassicPreset.Node {
@@ -35,6 +39,7 @@ export class FlowNode extends ClassicPreset.Node {
   capsule?: CapsuleRole;
   caption?: string;
   editText?: string;
+  dropKey?: string;
 
   constructor(
     public readonly model: TransformNodeModel,
@@ -91,6 +96,9 @@ export const ARROW_PICK_EVENT = 'arrowpick';
 
 /** Bubbles from a literal pill when its edit ends; the text is null when it was cancelled. */
 export const LITERAL_EDIT_EVENT = 'literaledit';
+
+/** Bubbles from a block's delete button to the canvas; the detail is the graph node id. */
+export const NODE_DELETE_EVENT = 'nodedelete';
 
 export interface LiteralEditDetail {
   nodeId: string;

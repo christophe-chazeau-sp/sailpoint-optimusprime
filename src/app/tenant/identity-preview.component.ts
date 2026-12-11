@@ -1,7 +1,6 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { StepResult } from '../transform/evaluator/evaluator';
 import {
-  browserTransport,
   IdentityAccount,
   IdentitySummary,
   ImplicitSource,
@@ -10,7 +9,7 @@ import {
   searchIdentities,
   TenantPreview,
 } from './isc-client';
-import { TenantSession } from './tenant-session';
+import { TenantConnection, TenantSession } from './tenant-session';
 
 /** The identity the transform is previewed with, and the source attribute mapped as its input. */
 export interface PreviewContext {
@@ -87,14 +86,16 @@ export class IdentityPreviewComponent {
   }
 
   protected async search(): Promise<void> {
-    const connection = this.session.connection();
-    if (!connection || this.searching()) {
+    if (!this.session.connection() || this.searching()) {
       return;
     }
     this.searching.set(true);
     this.error.set(null);
     try {
-      this.results.set(await searchIdentities(connection.apiBase, connection.token, this.query(), browserTransport()));
+      const connection = await this.tenant();
+      this.results.set(
+        await searchIdentities(connection.apiBase, connection.token, this.query(), this.session.transport()),
+      );
     } catch (error) {
       this.error.set(message(error));
     } finally {
@@ -103,8 +104,7 @@ export class IdentityPreviewComponent {
   }
 
   protected async pick(identity: IdentitySummary): Promise<void> {
-    const connection = this.session.connection();
-    if (!connection) {
+    if (!this.session.connection()) {
       return;
     }
     this.identity.set(identity);
@@ -116,7 +116,8 @@ export class IdentityPreviewComponent {
     this.emit();
     this.loadingAccounts.set(true);
     try {
-      const accounts = await listAccounts(connection.apiBase, connection.token, identity.id, browserTransport());
+      const connection = await this.tenant();
+      const accounts = await listAccounts(connection.apiBase, connection.token, identity.id, this.session.transport());
       if (this.identity() === identity) {
         this.accounts.set(accounts);
         this.emit();
@@ -150,26 +151,34 @@ export class IdentityPreviewComponent {
   }
 
   protected async runOnTenant(): Promise<void> {
-    const connection = this.session.connection();
     const identity = this.identity();
     const document = this.document();
-    if (!connection || !identity || !document || this.run()?.state === 'busy') {
+    if (!this.session.connection() || !identity || !document || this.run()?.state === 'busy') {
       return;
     }
     this.run.set({ state: 'busy' });
     try {
+      const connection = await this.tenant();
       const preview = await previewOnTenant(
         connection.apiBase,
         connection.token,
         identity.id,
         document,
         this.needsImplicit() ? this.implicit() : null,
-        browserTransport(),
+        this.session.transport(),
       );
       this.run.set({ state: 'done', preview, document });
     } catch (error) {
       this.run.set({ state: 'failed', error: message(error) });
     }
+  }
+
+  private async tenant(): Promise<TenantConnection> {
+    const connection = await this.session.current();
+    if (!connection) {
+      throw new Error('The tenant is no longer connected.');
+    }
+    return connection;
   }
 
   private emit(): void {

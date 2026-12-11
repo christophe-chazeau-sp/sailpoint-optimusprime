@@ -302,6 +302,40 @@ export function updateBlock(workspace: Workspace, address: Address, nextValue: T
   return { ok: true, workspace: next };
 }
 
+export interface TransformMeta {
+  name?: string;
+  /** Tenant id; null drops it, which makes the transform a new one. */
+  id?: string | null;
+}
+
+/** The transform's name, also while no block is connected to the output. */
+export function transformName(workspace: Workspace): string {
+  const name = (workspace.document ?? workspace.rootMeta)?.['name'];
+  return typeof name === 'string' ? name : '';
+}
+
+/** Changes the name or id of the connected transform, or, without one, those kept for the next root. */
+export function setTransformMeta(workspace: Workspace, changes: TransformMeta): Workspace {
+  let next = workspace;
+  for (const [key, value] of Object.entries(changes)) {
+    const wanted = value ?? undefined;
+    if (next.document) {
+      if (!sameJson(next.document[key], wanted)) {
+        next = applyEdit(next, ROOT_TREE, [key], wanted);
+      }
+    } else {
+      const meta: TransformObject = { ...next.rootMeta };
+      if (wanted === undefined) {
+        delete meta[key];
+      } else {
+        meta[key] = wanted;
+      }
+      next = { ...next, rootMeta: meta };
+    }
+  }
+  return next;
+}
+
 /** Sets a plain value, such as a literal inside a list. */
 export function setValue(workspace: Workspace, address: Address, value: unknown): EditResult {
   if (valueAt(workspace, address) === undefined) {

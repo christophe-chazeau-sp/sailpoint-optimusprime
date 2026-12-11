@@ -21,14 +21,27 @@
           {{ remainingText() }}
         </span>
       }
-      <button
-        type="button"
-        class="link"
-        data-testid="tenant-disconnect"
-        (click)="disconnect(expiry() === 'expired')"
-      >
-        {{ expiry() === 'expired' ? 'Sign in' : 'Disconnect' }}
-      </button>
+      @if (!session.hosted()) {
+        <button
+          type="button"
+          class="link"
+          data-testid="tenant-disconnect"
+          (click)="disconnect(expiry() === 'expired')"
+        >
+          {{ expiry() === 'expired' ? 'Sign in' : 'Disconnect' }}
+        </button>
+      }
+    </div>
+    @if (plugin.error(); as message) {
+      <p class="error" role="alert">{{ message }}</p>
+    }
+  } @else if (session.hosted()) {
+    <div class="status idle" role="status" data-testid="tenant-hosted-connecting">
+      <span class="dot" aria-hidden="true"></span>
+      <div class="status-text">
+        <strong>Connecting…</strong>
+        <small>Identity Security Cloud is opening this tenant.</small>
+      </div>
     </div>
   } @else {
     <div class="status idle">
@@ -49,11 +62,7 @@
     </div>
 
     @if (session.signInOpen()) {
-      <form
-        class="sign-in"
-        data-testid="tenant-sign-in"
-        (submit)="$event.preventDefault(); connect()"
-      >
+      <div class="sign-in" data-testid="tenant-sign-in" (keydown.enter)="connectOnEnter($event)">
         <div class="mode" role="group" aria-label="Authentication">
           <button type="button" [class.on]="mode() === 'jwt'" (click)="setMode('jwt')">
             JWT token
@@ -110,13 +119,13 @@
           </label>
         }
 
-        <button type="submit" class="load" data-testid="tenant-connect" [disabled]="busy()">
+        <button type="button" class="load" data-testid="tenant-connect" [disabled]="busy()" (click)="connect()">
           {{ busy() ? 'Connecting…' : 'Connect' }}
         </button>
         @if (error(); as message) {
           <p class="error" role="alert">{{ message }}</p>
         }
-      </form>
+      </div>
     }
   }
 </div>

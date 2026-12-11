@@ -1,22 +1,11 @@
 import { Component, input, output } from '@angular/core';
 import { TRANSFORM_EXAMPLES } from '../transform/examples';
 
-/** The Examples tab: the built-in examples, and a blank transform first. */
+/** The Examples tab: the built-in examples. */
 @Component({
   selector: 'app-example-list',
   template: `
     <ul data-testid="examples">
-      <li>
-        <button
-          type="button"
-          class="new"
-          [attr.data-example]="blankId()"
-          [class.on]="active() === blankId()"
-          (click)="pick.emit(blankId())"
-        >
-          + New empty transform
-        </button>
-      </li>
       @for (example of examples; track example.id) {
         <li>
           <button
@@ -69,16 +58,10 @@ import { TRANSFORM_EXAMPLES } from '../transform/examples';
       color: #0033a1;
       font-weight: 600;
     }
-
-    button.new {
-      color: #0033a1;
-      font-weight: 600;
-    }
   `,
 })
 export class ExampleListComponent {
   readonly active = input('');
-  readonly blankId = input.required<string>();
   readonly pick = output<string>();
   protected readonly examples = TRANSFORM_EXAMPLES;
 }

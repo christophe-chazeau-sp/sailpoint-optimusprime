@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { accessToken, bearerToken, browserTransport, listTransforms, tokenClaims } from './isc-client';
+import { PluginHost } from './plugin-host';
 import { resolveTenant } from './tenant-address';
 import { TenantSession } from './tenant-session';
 
@@ -43,6 +44,7 @@ function countdown(ms: number): string {
 })
 export class TenantConnectionComponent {
   protected readonly session = inject(TenantSession);
+  protected readonly plugin = inject(PluginHost);
 
   protected readonly mode = signal<AuthMode>(stored(MODE_KEY) === 'client' ? 'client' : 'jwt');
   protected readonly tenant = signal(stored(TENANT_KEY));
@@ -101,6 +103,14 @@ export class TenantConnectionComponent {
   protected toggleForm(): void {
     this.session.signInOpen.update((open) => !open);
     this.error.set(null);
+  }
+
+  /** Enter in a field connects; a `<form>` would be blocked in a sandboxed frame. */
+  protected connectOnEnter(event: Event): void {
+    if (event.target instanceof HTMLInputElement && !this.busy()) {
+      event.preventDefault();
+      void this.connect();
+    }
   }
 
   protected async connect(): Promise<void> {

@@ -133,7 +133,7 @@ export class BlockFormComponent implements OnInit, AfterViewInit {
 
   ngAfterViewInit(): void {
     const first = this.host.nativeElement.querySelector<HTMLElement>('input:not([type=checkbox]), textarea, select');
-    (first ?? this.host.nativeElement.querySelector<HTMLElement>('button[type=submit]'))?.focus();
+    (first ?? this.host.nativeElement.querySelector<HTMLElement>('[data-testid="block-form-submit"]'))?.focus();
   }
 
   protected text(event: Event): string {
@@ -162,8 +162,19 @@ export class BlockFormComponent implements OnInit, AfterViewInit {
     this.variables = this.variables.filter((_, position) => position !== index);
   }
 
-  protected submit(event: Event): void {
-    event.preventDefault();
+  /**
+   * Enter in a field saves, as it would in a form. A real `<form>` cannot be used: the UI plugin
+   * frame is sandboxed without `allow-forms`, so the browser blocks its submission.
+   */
+  protected submitOnEnter(event: Event): void {
+    const target = event.target;
+    if (target instanceof HTMLInputElement && target.type !== 'checkbox' && !(event as KeyboardEvent).isComposing) {
+      event.preventDefault();
+      this.submit();
+    }
+  }
+
+  protected submit(): void {
     const result = this.build();
     if (result) {
       this.save.emit(result);

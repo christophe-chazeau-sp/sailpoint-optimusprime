@@ -7,6 +7,8 @@ import {
   intercept,
   ROOT_TREE,
   setRoot,
+  setTransformMeta,
+  transformName,
   uidOf,
   unsetRoot,
   updateBlock,
@@ -268,5 +270,20 @@ describe('workspace', () => {
       { key: 'secondDate', label: 'secondDate' },
     ]);
     expect(concat.slots).toEqual([{ key: 'values[+]', label: 'values +' }]);
+  });
+
+  it('renames the transform and drops its id, with or without a connected block', () => {
+    const connected = setTransformMeta(read(CONCAT.replace('"name"', '"id": "t1", "name"')), { name: 'Copy', id: null });
+    expectInSync(connected);
+    expect(connected.document?.['name']).toBe('Copy');
+    expect('id' in (connected.document ?? {})).toBe(false);
+    expect(transformName(connected)).toBe('Copy');
+
+    let empty = setTransformMeta(read(''), { name: 'Later' });
+    expect(empty.text).toBe('');
+    expect(transformName(empty)).toBe('Later');
+    empty = addFloating(empty, { type: 'lower', attributes: {} });
+    const rooted = ok(setRoot(empty, { tree: empty.floating[0].id, path: [] }));
+    expect(rooted.document?.['name']).toBe('Later');
   });
 });
