@@ -66,6 +66,31 @@ describe('App', () => {
     expect(fixture.nativeElement.querySelector('.inspector-title')?.textContent).toContain('Lower');
   });
 
+  it('should lay the diagram out afresh when a different transform is pasted, not while typing', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const app = fixture.componentInstance as unknown as { layoutKey: () => number; jsonText: () => string };
+    const editor = fixture.debugElement.children[0]?.query((element) => element.name === 'app-json-editor');
+    const start = app.layoutKey();
+
+    editor?.triggerEventHandler('valueChange', app.jsonText().replace('"Foo"', '"Fooo"'));
+    expect(app.layoutKey()).toBe(start);
+
+    const pasted = {
+      name: 'Pasted',
+      type: 'dateCompare',
+      attributes: {
+        firstDate: { type: 'dateFormat', attributes: { input: '1/2/2020', inputFormat: 'M/d/yyyy', outputFormat: 'ISO8601' } },
+        secondDate: { type: 'dateMath', attributes: { expression: 'now' } },
+        operator: 'lt',
+        positiveCondition: 'old',
+        negativeCondition: 'new',
+      },
+    };
+    editor?.triggerEventHandler('valueChange', JSON.stringify(pasted, null, 2));
+    expect(app.layoutKey()).toBe(start + 1);
+  });
+
   it('should collapse the source pane from its edge button', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();

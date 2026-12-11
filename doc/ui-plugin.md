@@ -86,7 +86,7 @@ Then add the navbar item in that tenant. Someone without this repository needs o
   | `idn:identity-profile:read` | Listing the identity profiles that use a transform before deleting it |
 
 - **`contentSecurityPolicies`:** `style-src 'unsafe-inline'`, because Angular and CodeMirror add inline styles. Everything else is the deny-by-default baseline: no external scripts, fonts or images.
-- **`iframeSandbox`:** `allow-downloads`, for the backup download before deleting a transform.
+- **`iframeSandbox`:** `allow-downloads`, for the backup download before deleting a transform, and `allow-popups` with `allow-popups-to-escape-sandbox`, so the (i) links open the SailPoint documentation in a normal new tab.
 - **`permissionPolicy`** and **`iframeAllow`** are empty.
 - **`name`** and **`description`** are maps of locale to text, currently `en` and `fr`. Add a language as another key, such as `"de"`, then push the manifest. ISC uses the name wherever it lists the plugin. The navbar item has its own labels.
 - The build uses a relative base href (`./`) and turns off critical CSS inlining (`inlineCritical: false` in `angular.json`), whose inline `onload` handler the plugin's CSP blocks. The GitHub Pages build passes its own `--base-href`.

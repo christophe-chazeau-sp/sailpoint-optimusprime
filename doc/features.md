@@ -84,6 +84,7 @@ Select a step to see, in the right pane:
 ## Edit a transform
 
 - **Blocks pane:** every transform type, in folded sections (Sources, Text, Dates, Logic, Formats, Generators). Search finds blocks by name, type or description and opens the matching sections. Drag a block onto the canvas, or double-click it.
+- **Transform documentation:** the (i) next to a block in the Blocks pane, in the block form's title and in the right pane's title shows, on hover, what the transform does and its arguments. Clicking it opens the transform's page in the SailPoint developer documentation in a new tab.
 - **Block form:** a form opens to set up the new block. Common attributes have their own fields. A block that reads an input can take a typed value, such as `"input": "fr"` for ISO3166, a block connected on the canvas, or nothing, to read the implicit input. Tables, patterns and other structured attributes are edited as raw JSON. Attributes the form does not know are kept as they are.
 - **Edit a block:** double-click it, or use **Edit** in the right pane.
 - **Edit a value on the canvas:** click a value pill such as `"Foo"` to select it, then click it again to type a new value. Enter or clicking away saves it, and Escape cancels. A number or true/false stays one when the new text still reads as one.

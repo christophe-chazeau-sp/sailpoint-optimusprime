@@ -8,7 +8,12 @@
   (keydown.enter)="submitOnEnter($event)"
 >
   <header>
-    <h2 id="block-form-title">{{ title }}</h2>
+    <h2 id="block-form-title">
+      {{ title }}
+      @if (info) {
+        <app-block-info [type]="info.type" />
+      }
+    </h2>
     @if (info?.operation.description; as description) {
       <p class="description">{{ description }}</p>
     }

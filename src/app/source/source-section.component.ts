@@ -94,6 +94,7 @@ import { Component, input, output } from '@angular/core';
       gap: 10px;
       min-height: 0;
       padding: 10px 12px 12px;
+      overflow: auto;
     }
 
     .body[hidden] {

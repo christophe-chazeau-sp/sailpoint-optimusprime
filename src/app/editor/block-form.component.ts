@@ -2,6 +2,7 @@ import { AfterViewInit, Component, ElementRef, Input, OnInit, output } from '@an
 import { blockInfo, BlockInfo, FieldSpec, knownAttributes, SlotSpec } from '../transform/catalog/blocks';
 import { lookupOperation } from '../transform/catalog/operations';
 import { isRecord, isTransform, TransformObject } from '../transform/workspace/workspace';
+import { BlockInfoComponent } from './block-info.component';
 
 interface FieldState {
   spec: FieldSpec;
@@ -64,6 +65,7 @@ function isEmpty(value: SlotValue): boolean {
  */
 @Component({
   selector: 'app-block-form',
+  imports: [BlockInfoComponent],
   templateUrl: './block-form.component.html',
   styleUrl: './block-form.component.scss',
   host: { '(keydown.escape)': 'cancel.emit()' },

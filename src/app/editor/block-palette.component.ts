@@ -1,5 +1,6 @@
 import { Component, computed, output, signal } from '@angular/core';
 import { allBlocks, BLOCK_GROUPS, BlockInfo } from '../transform/catalog/blocks';
+import { BlockInfoComponent } from './block-info.component';
 import { BLOCK_MIME } from './transform-canvas.component';
 
 interface PaletteGroup {
@@ -23,6 +24,7 @@ function storedCollapsed(): ReadonlySet<string> {
 /** Every transform type, grouped. Drag one onto the canvas or double-click it to add it. */
 @Component({
   selector: 'app-block-palette',
+  imports: [BlockInfoComponent],
   template: `
     <header class="palette-head">
       <h2>Blocks</h2>
@@ -72,13 +74,13 @@ function storedCollapsed(): ReadonlySet<string> {
                   draggable="true"
                   data-testid="palette-block"
                   [attr.data-type]="block.type"
-                  [title]="block.operation.description"
                   (dragstart)="onDragStart($event, block)"
                   (dblclick)="add.emit(block.type)"
                   (keydown.enter)="add.emit(block.type)"
                 >
                   <span class="name">{{ block.operation.label }}</span>
                   <span class="type">{{ block.type }}</span>
+                  <app-block-info [type]="block.type" />
                 </div>
               }
             </div>
@@ -251,6 +253,7 @@ function storedCollapsed(): ReadonlySet<string> {
     }
 
     .block {
+      position: relative;
       display: flex;
       flex-direction: column;
       margin-bottom: 4px;
@@ -288,6 +291,15 @@ function storedCollapsed(): ReadonlySet<string> {
       color: #667085;
       font-family: Consolas, 'Courier New', monospace;
       font-size: 11px;
+    }
+
+    /* No transform here: it would become the containing block of the fixed pop-up. */
+    app-block-info {
+      position: absolute;
+      top: 0;
+      right: 6px;
+      bottom: 0;
+      align-items: center;
     }
 
     .empty {

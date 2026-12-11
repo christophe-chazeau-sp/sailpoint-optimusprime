@@ -13,6 +13,7 @@
 
       <div class="sections">
         <app-source-section
+          class="open"
           data-guide="open"
           data-section="open"
           [number]="1"
@@ -233,7 +234,12 @@
           <app-explanation-card [explanation]="explained" />
         }
         @if (selected(); as node) {
-          <h2 class="inspector-title">{{ selectedView()?.title }}</h2>
+          <h2 class="inspector-title">
+            {{ selectedView()?.title }}
+            @if (node.kind === 'operation') {
+              <app-block-info [type]="node.type" />
+            }
+          </h2>
           <p class="inspector-category">{{ selectedView()?.category }}</p>
           @if (selectedExplanation(); as line) {
             <p class="plain" data-testid="step-explanation">

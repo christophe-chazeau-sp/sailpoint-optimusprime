@@ -90,7 +90,7 @@ To install it in another tenant, sign the CLI in to that tenant and run `sail ui
 - **Alias:** `optimus-prime`. The CLI finds the instance by alias, so there are no plugin IDs to track.
 - **`apiScopes`:** the six scopes in the table above.
 - **`contentSecurityPolicies`:** `style-src 'unsafe-inline'`, for the inline styles Angular and CodeMirror add. No external scripts, fonts or images are loaded.
-- **`iframeSandbox`:** `allow-downloads`, for the backup download before deleting a transform.
+- **`iframeSandbox`:** `allow-downloads`, for the backup download before deleting a transform, and `allow-popups` with `allow-popups-to-escape-sandbox`, for the documentation links.
 - **`slots`:** `full-page`, so the plugin is a page at `https://<tenant>/ui/plugin/<id>`. No `restrictToUsers` in the file: use `--private` or `--restrict-to-users` on `create` or `push-manifest`.
 - **`name`** and **`description`:** English and French.
 - **Build:** relative base href and `inlineCritical: false` in `angular.json`, because the plugin's CSP blocks the inline `onload` handler of critical CSS inlining.

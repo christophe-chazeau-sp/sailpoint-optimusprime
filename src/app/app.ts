@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { BlockFormComponent } from './editor/block-form.component';
+import { BlockInfoComponent } from './editor/block-info.component';
 import { BlockPaletteComponent } from './editor/block-palette.component';
 import { JsonEditorComponent } from './editor/json-editor.component';
 import {
@@ -159,6 +160,13 @@ function storedFolded(): Set<SourceSection> {
   }
 }
 
+/** True when an edit keeps less than half of the blocks, as when a whole transform is pasted. */
+function mostlyNew(before: TransformGraph, after: TransformGraph): boolean {
+  const known = new Set(before.nodes.map((node) => node.id));
+  const kept = after.nodes.filter((node) => known.has(node.id)).length;
+  return kept * 2 < after.nodes.length;
+}
+
 /** Where a canvas input key such as `values[1]`, `values[+]` or `implicit` lands in the block. */
 function slotTarget(block: Address, inputKey: string): SlotTarget {
   if (inputKey === 'implicit') {
@@ -205,6 +213,7 @@ function interceptInput(block: Address, value: TransformObject): SlotTarget | nu
 @Component({
   selector: 'app-root',
   imports: [
+    BlockInfoComponent,
     TransformCanvasComponent,
     JsonEditorComponent,
     TenantConnectionComponent,
@@ -627,8 +636,12 @@ export class App {
       this.typing = true;
     }
     this.errorMessage.set(null);
+    const replaced = mostlyNew(this.graph(), parsed.graph);
     this.workspace.set(read.workspace);
     this.graph.set(parsed.graph);
+    if (replaced) {
+      this.layoutKey.update((key) => key + 1);
+    }
     this.reselect(parsed.graph, this.selected()?.id ?? null);
   }
 
