@@ -120,6 +120,7 @@ In standalone mode the built-in examples are available, and the guided tour star
 ## Documentation
 
 - [Features](doc/features.md)
+- [Example diagrams](doc/examples.md)
 - [Local evaluation and its limits](doc/evaluation.md)
 - [Running as an ISC UI plugin](doc/ui-plugin.md)
 - [Development](doc/development.md): code layout, versioning, publishing
